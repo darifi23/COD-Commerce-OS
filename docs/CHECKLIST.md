@@ -1,0 +1,130 @@
+# COD Commerce OS — Development Checklist
+
+> **Living document.** Update this file — not the roadmap — when a task changes status.
+> Statuses: `Not started` · `In progress` · `Blocked` · `Done`.
+> "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
+> is not Done. Owner is a role until a person is assigned; reassign by editing the row.
+>
+> Last updated: 2026-12-09 (Phase 0 complete; Phases 1–6 not started).
+
+## Phase 0 — Foundation docs + skeleton
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| README.md (vision, stack, layout, run instructions) | Done | Architect | States Phase 0 scope honestly |
+| DEVELOPMENT_ROADMAP.md (Phases 1–6, gates, estimates) | Done | Architect | Estimates labelled as estimates |
+| TESTING_STRATEGY.md | Done | QA Engineer | — |
+| SECURITY.md | Done | Security Engineer | Incl. PDPA Law 09-08 note |
+| DEPLOYMENT.md | Done | DevOps Engineer | Incl. no-card hosting constraint |
+| CHECKLIST.md (this file) | Done | Architect | — |
+| Root package.json (workspaces, honest placeholder scripts) | Done | Full-Stack Engineer | Scripts fail honestly, exit 1 |
+| apps/server/package.json | Done | Backend Engineer | Versions matched to KDP Intelligence |
+| apps/client/package.json | Done | Frontend Engineer | Versions matched to KDP Intelligence |
+| .env.example (placeholders only) | Done | Backend Engineer | No real secrets |
+| .gitignore | Done | DevOps Engineer | — |
+| apps/server/src/index.js (stub: env + /health only) | Done | Backend Engineer | No fake routes |
+| apps/client/src/main.jsx (placeholder page) | Done | Frontend Engineer | No fake dashboard data |
+| Verify all Phase 0 files exist (`ls`) | Done | Architect | Verified 2026-12-09 |
+
+## Phase 1 — Foundation
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 1.1 Tooling: ESLint + Prettier, Vite + Tailwind config, shared response/error helpers | Not started | Full-Stack Engineer | |
+| 1.2 Database connection + env-validated config module | Not started | Backend Engineer | Blocks 1.3 |
+| 1.3 Schemas: User, Workspace, WorkspaceMember, Store, AuditLog | Not started | Database Architect | Depends on 1.2 |
+| 1.4 Auth: register/login/logout, bcryptjs, HTTP-only JWT cookies, password reset, session revocation | Not started | Backend Engineer | |
+| 1.5 Workspaces: create, invite/join members, switch workspace | Not started | Backend Engineer | Depends on 1.3, 1.4 |
+| 1.6 Roles & permissions: Owner/Admin/Manager/Operator/Viewer, middleware + service enforcement, matrix doc | Not started | Backend Engineer | |
+| 1.7 Tenant isolation + isolation test suite | Not started | Backend Engineer + QA Engineer | Highest-priority tests |
+| 1.8 Centralised errors, /api/v1/ envelope, Zod validation, rate limiting, headers, CORS | Not started | Backend Engineer | |
+| 1.9 Audit logging for sensitive operations | Not started | Backend Engineer | Depends on 1.3 |
+| 1.10 Frontend: auth pages, onboarding, app shell, shared UI system, i18n EN/FR/AR + RTL, TanStack Query | Not started | Frontend Engineer | Depends on 1.4, 1.5 |
+| 1.11 Docs: SYSTEM_ARCHITECTURE.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, PRODUCT_REQUIREMENTS.md | Not started | Architect | Written as Phase 1 lands |
+| Phase 1 exit gate: isolation + permission tests green, auth E2E verified, docs merged | Not started | Architect | Gate — no Phase 2 before this |
+
+## Phase 2 — Core Operations
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 2.1 Schemas: Product, ProductVariant, Customer, Order, OrderItem, OrderEvent + workspace indexes | Not started | Database Architect | Depends on Phase 1 gate |
+| 2.2 Products & variants CRUD, SKU, prices, stock, low-stock alerts, performance | Not started | Full-Stack Engineer | |
+| 2.3 Controlled stock movements (reason + operation recorded) | Not started | Backend Engineer | Depends on 2.2 |
+| 2.4 Customers CRM: profiles, normalised phones, history, metrics, notes, tags | Not started | Full-Stack Engineer | |
+| 2.5 Orders: create/edit, numbers, items, prices/costs, discounts, shipping, COD, source, notes | Not started | Full-Stack Engineer | Depends on 2.1, 2.4 |
+| 2.6 Order lifecycle state machine + OrderEvent audit trail | Not started | Backend Engineer | Depends on 2.5 |
+| 2.7 Orders list: filters, search, pagination, sorting, bulk actions | Not started | Full-Stack Engineer | Depends on 2.5 |
+| 2.8 CSV import (duplicate detection + error report) and CSV export | Not started | Backend Engineer | Needs sample CSVs |
+| 2.9 Order detail + history timeline | Not started | Frontend Engineer | Depends on 2.6 |
+| 2.10 Frontend: Orders, Customers, Products pages | Not started | Frontend Engineer | Depends on 2.2–2.8 |
+| 2.11 Docs: DATABASE_SCHEMA + API docs extended (Phase 2) | Not started | Architect | |
+| Phase 2 exit gate: lifecycle + import + stock tests green, full order journey E2E | Not started | Architect | Gate |
+
+## Phase 3 — Finance (Delivered Profit Intelligence)
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 3.1 Money model: integer centimes, rounding policy doc, multi-currency-ready schema | Not started | Backend Engineer | User confirms rounding policy |
+| 3.2 Schemas: Expense, CarrierPayout, ledger entries | Not started | Database Architect | Depends on Phase 2 gate |
+| 3.3 Cost configuration (product, packaging, shipping, return, fees, other) | Not started | Full-Stack Engineer | |
+| 3.4 Profit engine: per-order + aggregate gross/net profit with breakdown | Not started | Backend Engineer | Depends on 3.1–3.3 |
+| 3.5 Ad-cost allocation: per-order / per-delivered / revenue-based / manual | Not started | Backend Engineer | User confirms default |
+| 3.6 Financial ledger + COD reconciliation workflow | Not started | Backend Engineer | Core differentiator |
+| 3.7 Returns in finance: excluded from collected revenue, costed once | Not started | Backend Engineer | Depends on 3.4, 3.6 |
+| 3.8 Dashboard analytics from real backend data | Not started | Full-Stack Engineer | No decorative metrics |
+| 3.9 Frontend: Finance + Analytics pages, reconciliation views | Not started | Frontend Engineer | Depends on 3.4–3.8 |
+| 3.10 Docs: finance rules + rounding policy | Not started | Architect | |
+| Phase 3 exit gate: centime-level finance fixtures green, reconciliation verified | Not started | Architect | Gate |
+
+## Phase 4 — Integrations
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 4.1 Adapter framework: provider-agnostic interfaces, encrypted credentials | Not started | Backend Engineer | Depends on Phase 3 gate |
+| 4.2 Background jobs: Redis + BullMQ, retries, dead-letter, observability | Not started | Backend Engineer | Only now that slow external work exists |
+| 4.3 WhatsApp Business Platform: templates, consent, status webhooks, retries, logs, cost | Not started | Backend Engineer | Needs real credentials/sandbox |
+| 4.4 First carrier adapter: shipment, tracking, cancellation, status sync, COD data | Not started | Backend Engineer | Needs carrier account/sandbox |
+| 4.5 Webhook processing: signature verification, idempotency keys | Not started | Backend Engineer | Depends on 4.3, 4.4 |
+| 4.6 E-commerce adapter interfaces: YouCan, Shopify, integration framework | Not started | Backend Engineer | Interfaces only in MVP |
+| 4.7 Meta Conversions API: prepared only (interface + docs) | Not started | Backend Engineer | Not claimed as working |
+| 4.8 Frontend: Integrations page, Shipping page | Not started | Frontend Engineer | Depends on 4.3, 4.4 |
+| 4.9 Docs: integration setup guides, webhook contract, adapter guide | Not started | Architect | Verify provider docs first |
+| Phase 4 exit gate: WhatsApp + carrier E2E vs sandbox/real, idempotency tests green | Not started | Architect | Gate |
+
+## Phase 5 — Intelligence
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 5.1 Automation engine: trigger + conditions + actions + history + retry + errors | Not started | Backend Engineer | Depends on Phase 4 gate |
+| 5.2 Starter automations: confirmation message, high-value follow-up, no-answer retry | Not started | Full-Stack Engineer | Depends on 5.1 |
+| 5.3 Returns management: workflow, reasons, restock, return cost in finance | Not started | Full-Stack Engineer | |
+| 5.4 AI Gateway: provider-agnostic, usage/cost tracking, workspace limits, data minimisation | Not started | Backend Engineer | Provider + budget approved by user |
+| 5.5 First AI features: message suggestions, risk insights, summaries, explanations | Not started | Full-Stack Engineer | No auto-execution, ever |
+| 5.6 Advanced analytics + read-only natural-language analytics | Not started | Full-Stack Engineer | Depends on 5.4 |
+| 5.7 Frontend: Automation + Returns pages, AI panels with usage display | Not started | Frontend Engineer | Depends on 5.1–5.6 |
+| 5.8 Docs: automation reference, AI Gateway docs, AI limits + cost policy | Not started | Architect | |
+| Phase 5 exit gate: automation + AI Gateway tests green, limits demonstrated | Not started | Architect | Gate |
+
+## Phase 6 — Beta
+
+| Task | Status | Owner | Notes |
+|---|---|---|---|
+| 6.1 Security review: SECURITY.md checklist, dependency audit, secret scan, IDOR/injection checks | Not started | Security Engineer | Depends on Phase 5 gate |
+| 6.2 Performance testing: 10k+ orders, dashboard timing, indexes, N+1 review | Not started | Backend Engineer + QA Engineer | |
+| 6.3 E2E testing (Playwright): critical journeys on staging | Not started | QA Engineer | Depends on 6.2 |
+| 6.4 Data export + deletion workflows (PDPA Law 09-08) | Not started | Backend Engineer | |
+| 6.5 Documentation completion: all docs current, API docs match real API, runbook | Not started | Architect | |
+| 6.6 Billing/subscriptions: Subscription model, plan limits enforced in backend | Not started | Backend Engineer | Only after core proven |
+| 6.7 Pilot merchants: 2–3 real Moroccan COD merchants, feedback + fix cycle | Not started | Product Designer + Full-Stack Engineer | Needs recruited pilots |
+| 6.8 Launch readiness: go / no-go decision with the user | Not started | Architect | Gate — user's decision |
+| Phase 6 exit gate: user go/no-go | Not started | Architect | Beta is not launched until user says so |
+
+## Backlog / deferred (not in any phase yet)
+
+| Item | Status | Owner | Notes |
+|---|---|---|---|
+| Visual workflow editor for automations | Not started | — | Explicitly out of MVP |
+| Multi-warehouse inventory | Not started | — | Schema kept extensible (Phase 2) |
+| Additional carriers / marketplaces | Not started | — | After first carrier proves the adapter pattern |
+| Additional currencies beyond MAD | Not started | — | Schema ready (Phase 3); UI + rates later |
+| Mobile app (APK) | Not started | — | Only if Phase 6 beta justifies it |
