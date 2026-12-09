@@ -1,0 +1,802 @@
+# COD Commerce OS — API Documentation
+
+| Field | Value |
+|---|---|
+| Status | Phase 0 — API contract (not yet implemented) |
+| Version | 0.1.0 — API `v1` |
+| Date | 2026-12-09 |
+| Base URL | `/api/v1` (production host to be set in `docs/DEPLOYMENT.md`, Phase 1) |
+| Repo | `darifi23/COD-Commerce-OS` (public, created 2026-12-09; Phase 0 work in `~/workspace/cod-commerce-os/`, not yet pushed) |
+| Companion doc | `docs/PRODUCT_REQUIREMENTS.md` — the product contract this API implements |
+
+> **Contract status.** This document defines the API that Phase 1–5 will
+> implement. An endpoint listed here is a *commitment to build it*, not a
+> claim that it exists. Endpoints marked **adapter-defined** depend on a
+> third-party provider and are specified only up to the adapter boundary
+> until real credentials exist (§11). No provider credentials, sandbox
+> responses, or live integration behaviour is invented in this document.
+
+---
+
+## 1. Conventions
+
+### 1.1 Base and versioning
+
+- All routes live under `/api/v1/`. A breaking change ships as `/api/v2/`;
+  `v1` is supported until a documented deprecation notice.
+- JSON only, except multipart CSV/file upload endpoints (marked below).
+- All timestamps are ISO 8601 UTC (`2026-12-09T10:30:00.000Z`).
+- All money is **integer minor units (centimes)** — `24900` means 249,00 MAD
+  (see `PRODUCT_REQUIREMENTS.md` §4.1). Every money field is accompanied by
+  `currency: "MAD"` (default) on its parent object. Clients must never send
+  floats for money; a float money value is a `422 VALIDATION_ERROR`.
+- All dates in filters are `YYYY-MM-DD` and interpreted in the workspace
+  timezone (Africa/Casablanca by default), inclusive start / exclusive
+  day-after-end.
+
+### 1.2 Workspace scoping — how every request is scoped
+
+Every tenant-owned resource belongs to a workspace. The client sends the
+workspace in **one** of these ways (in priority order):
+
+1. Header: `X-Workspace-Id: <workspaceId>`
+2. Query: `?workspaceId=<workspaceId>`
+3. Body field `workspaceId` (POST/PUT/PATCH only)
+
+The server **verifies** the authenticated user is a member of that
+workspace before any data access. A `workspaceId` the user is not a member
+of returns `403 FORBIDDEN` — never data, never a `404` that leaks existence
+of another workspace's record. Requests without a workspace where one is
+required return `400` (`WORKSPACE_REQUIRED`); requests where the user has
+exactly one workspace may omit it and the server resolves that workspace.
+
+### 1.3 Authentication
+
+- **Mechanism:** JWT in an HTTP-only, `Secure`, `SameSite=Lax` cookie
+  named `cco_token`. The token is never readable by frontend JavaScript
+  and never appears in a URL.
+- **Bearer fallback:** `Authorization: Bearer <token>` is accepted for
+  non-browser clients (scripts, mobile) only. Browser clients must use
+  the cookie.
+- **Refresh / revocation:** the JWT is short-lived (15 min). A rotating
+  refresh token lives in a second HTTP-only cookie (`cco_refresh`,
+  7 days, single-use rotation). Logout, password change, and "revoke all
+  sessions" invalidate refresh tokens server-side (stored as SHA-256
+  hashes with expiry). A revoked token returns `401`.
+- **CSRF:** cookie-authenticated state-changing requests require the
+  `X-CSRF-Token` header (double-submit cookie `cco_csrf`), except
+  Bearer-authenticated calls. Missing/invalid CSRF → `403 CSRF_ERROR`.
+- **Public routes (no auth):** `POST /auth/register`, `POST /auth/login`,
+  `POST /auth/forgot-password`, `POST /auth/reset-password`,
+  `POST /webhooks/*` (signature-verified instead — §12), `GET /health`.
+  Everything else requires auth.
+
+### 1.4 Standard envelopes
+
+Success (HTTP 2xx):
+
+```json
+{
+  "success": true,
+  "data": {},
+  "meta": {},
+  "error": null
+}
+```
+
+Error (HTTP 4xx/5xx):
+
+```json
+{
+  "success": false,
+  "data": null,
+  "meta": {},
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid request",
+    "details": [
+      { "field": "customer.phone", "message": "Invalid Moroccan phone number" }
+    ]
+  }
+}
+```
+
+Rules:
+
+- `meta` is present on list responses (`page`, `limit`, `total`,
+  `totalPages`) and may carry extra info (e.g. `hasData`, `basis`) elsewhere.
+- Error `message` is human-readable and safe to display; `details` is an
+  array (possibly empty). Production errors never include stack traces,
+  internal paths, or secrets.
+- `code` is a stable machine-readable string (§3).
+
+### 1.5 Pagination, filtering, sorting
+
+List endpoints accept:
+
+| Param | Default | Rule |
+|---|---|---|
+| `page` | `1` | Integer ≥ 1 |
+| `limit` | `20` | Integer 1–100; above 100 is clamped to 100, not an error |
+| `sort` | `-createdAt` | Field name, `-` prefix = descending. Only allow-listed fields per endpoint; anything else → `400` |
+| `search` / `q` | — | Free-text search on the fields documented per endpoint |
+| `startDate`, `endDate` | — | `YYYY-MM-DD`, workspace timezone (§1.1) |
+| Filters | — | Per-endpoint query params, listed in each table |
+
+List response shape:
+
+```json
+{
+  "success": true,
+  "data": [ { "...": "one resource" } ],
+  "meta": { "page": 1, "limit": 20, "total": 137, "totalPages": 7 },
+  "error": null
+}
+```
+
+### 1.6 Idempotency
+
+- **Client idempotency:** `POST` endpoints that create resources accept
+  an optional `Idempotency-Key` header. Replaying the same key within
+  24 h returns the original response (same status + body) without
+  creating a second resource. Keys are scoped per workspace + user.
+- **Webhook idempotency:** §12. Provider event IDs are stored and
+  checked before processing; a duplicate delivery returns `200`
+  with `{ "success": true, "data": { "duplicate": true } }` and creates
+  nothing.
+- **Import idempotency:** `externalOrderId` (per workspace + store) is
+  the order-import idempotency key (§8, `PRODUCT_REQUIREMENTS.md` §6.7).
+
+### 1.7 Rate limiting
+
+| Scope | Limit | Response |
+|---|---|---|
+| Auth (`/auth/login`, `/auth/register`, `/auth/forgot-password`) | 5 failed attempts / email+IP / 15 min; 20 requests / IP / 15 min overall | `429 RATE_LIMITED`, `Retry-After` header |
+| Authenticated API (per user + workspace) | 300 requests / min | `429 RATE_LIMITED` |
+| Webhooks (per provider) | 600 requests / min | `429 RATE_LIMITED` |
+| CSV import / export | 5 concurrent jobs / workspace | `429` with `code: "IMPORT_LIMIT_REACHED"` |
+
+A `429` body uses the standard error envelope with
+`code: "RATE_LIMITED"` and a `Retry-After` header (seconds).
+
+---
+
+## 2. Auth endpoints
+
+Base: `/api/v1/auth`. No workspace header required for register/login/
+forgot-password (the workspace is created / resolved by the call).
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| POST | `/auth/register` | Public | `{ name, email, password, workspaceName, currency?, timezone?, language? }` | `{ user, workspace, membership }`, sets `cco_token` + `cco_refresh` cookies | Creates user + workspace + Owner membership atomically. `password` min 8 chars, 1 letter + 1 digit. `workspaceName` required. `currency` defaults `MAD`, `timezone` defaults `Africa/Casablanca`. |
+| POST | `/auth/login` | Public | `{ email, password }` | `{ user, workspaces: [{ workspaceId, name, role }] }`, sets cookies | Generic error on failure — never reveals whether the email exists. Rate-limited (§1.7). |
+| POST | `/auth/logout` | Auth | — | `{ "revoked": true }`, clears cookies | Revokes the refresh token server-side. |
+| POST | `/auth/refresh` | Refresh cookie | — (cookie `cco_refresh`) | `{ "refreshed": true }`, rotates both cookies | Single-use rotation; reuse of an old refresh token revokes the whole session family. |
+| GET | `/auth/me` | Auth | — | `{ user, workspaces, currentWorkspaceId }` | `user` never includes `passwordHash`. |
+| POST | `/auth/forgot-password` | Public | `{ email }` | `{ "message": "If an account exists, a reset link was sent." }` | Always the same message. Token is crypto-random, stored as SHA-256 hash, 1 h expiry, single-use. In production the link only reaches the user via a configured email provider; without one the endpoint returns this same message but no email is sent and the limitation is documented, not faked (see PRD §5.2). |
+| POST | `/auth/reset-password` | Public | `{ token, newPassword }` | `{ "reset": true }` | Verifies hash + expiry, sets password, clears token, revokes all sessions for the user. |
+| POST | `/auth/change-password` | Auth | `{ currentPassword, newPassword }` | `{ "changed": true }` | Revokes all other sessions; current session is kept. |
+| GET | `/auth/sessions` | Auth | — | `{ sessions: [{ id, device, ip, createdAt, lastUsedAt, current }] }` | Lists the user's active sessions. |
+| DELETE | `/auth/sessions/:sessionId` | Auth | — | `{ "revoked": true }` | Revokes one session. |
+| DELETE | `/auth/sessions` | Auth | — | `{ "revokedCount": n }` | Revokes all sessions except the current one. |
+
+**Example — register:**
+
+```json
+// POST /api/v1/auth/register
+{ "name": "Abdelwahab Darifi", "email": "owner@example.ma",
+  "password": "••••••••", "workspaceName": "BaloBali",
+  "currency": "MAD", "timezone": "Africa/Casablanca", "language": "fr" }
+
+// 201
+{ "success": true,
+  "data": {
+    "user": { "id": "u_01…", "name": "Abdelwahab Darifi", "email": "owner@example.ma" },
+    "workspace": { "id": "ws_01…", "name": "BaloBali", "currency": "MAD", "timezone": "Africa/Casablanca" },
+    "membership": { "role": "owner" } },
+  "meta": {}, "error": null }
+```
+
+---
+
+## 3. Error codes
+
+| HTTP | `code` | Meaning / when returned |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Body/query fails Zod validation; `details[]` names each field |
+| 400 | `WORKSPACE_REQUIRED` | A workspace-scoped call supplied no workspace and none could be resolved |
+| 401 | `UNAUTHENTICATED` | No / expired / revoked token; or webhook signature missing/invalid (§12) |
+| 403 | `FORBIDDEN` | Authenticated but not a member of the workspace, or role lacks the permission |
+| 403 | `CSRF_ERROR` | Missing/invalid CSRF token on a cookie-authenticated mutation |
+| 403 | `SUBSCRIPTION_LIMIT` | Workspace plan limit reached (orders, seats, messages, AI) — body names the limit and the plan |
+| 404 | `NOT_FOUND` | Resource does not exist in the caller's workspace |
+| 409 | `CONFLICT` | Duplicate unique value (e.g. `externalOrderId`, SKU, email); body names the field |
+| 409 | `INVALID_TRANSITION` | Order status transition is not allowed (§6.3 of PRD); body includes `from`, `to`, `allowed[]` |
+| 409 | `INSUFFICIENT_STOCK` | Order qty exceeds available stock when stock enforcement is on |
+| 422 | `UNPROCESSABLE` | Semantically invalid but well-formed (e.g. client `codAmount` disagrees with server computation; cost missing on a variant being sold) |
+| 429 | `RATE_LIMITED` | §1.7; includes `Retry-After` |
+| 429 | `IMPORT_LIMIT_REACHED` | Too many concurrent import/export jobs for the workspace |
+| 501 | `NOT_IMPLEMENTED` | A documented-but-not-yet-built capability (honest placeholder, never fake data) |
+| 502 | `PROVIDER_ERROR` | A third-party provider failed; body includes `provider` and a safe provider message, never credentials |
+| 500 | `INTERNAL_ERROR` | Unexpected server error; no stack trace in production |
+
+---
+
+## 4. Workspaces and members
+
+Base: `/api/v1/workspaces`. All routes require auth; membership is verified
+per workspace.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/workspaces` | Auth | — | `{ workspaces: [{ id, name, currency, timezone, language, role, plan }] }` | Only workspaces the user belongs to. |
+| POST | `/workspaces` | Auth | `{ name, currency?, timezone?, language? }` | `{ workspace, membership: { role: "owner" } }` | Creates a second workspace for the same user. |
+| GET | `/workspaces/:id` | Member | — | `{ workspace }` | Includes settings summary. |
+| PATCH | `/workspaces/:id` | Owner, Admin | `{ name?, currency?, timezone?, language?, packagingCost?, codOverdueDays?, adAllocationMode?, whatsappLanguage?, lowStockBehaviour? }` | `{ workspace }` | Money-affecting changes (packaging cost, allocation mode, currency) are Owner/Admin-only and written to AuditLogs. |
+| DELETE | `/workspaces/:id` | Owner | `{ confirmation: "<workspace name>" }` | `{ "deleted": true }` | Starts the data-deletion workflow (PRD §13.3): anonymises/exports first, deletes after the stated period; the call itself only schedules it and returns the scheduled date. |
+| GET | `/workspaces/:id/members` | Manager+ | `?page&limit` | `{ members: [{ userId, name, email, role, joinedAt, invitedBy }] }` | |
+| POST | `/workspaces/:id/members/invite` | Owner, Admin | `{ email, role }` (`role` ∈ admin/manager/operator/viewer) | `{ invitation: { id, email, role, expiresAt } }` | Invitation is single-workspace, expires in 7 days. Email sending depends on a configured email provider (§2). |
+| POST | `/workspaces/:id/members/accept` | Auth (invited email) | `{ invitationId }` or `{ token }` | `{ membership }` | Creates the membership; an expired/used invitation → `410`/`409`. |
+| PATCH | `/workspaces/:id/members/:userId` | Owner, Admin | `{ role }` | `{ membership }` | Cannot demote the last Owner; cannot change own role to a lower one if last Owner. |
+| DELETE | `/workspaces/:id/members/:userId` | Owner, Admin | — | `{ "removed": true }` | Immediate loss of access; logged. Cannot remove the last Owner. |
+| GET | `/workspaces/:id/export` | Owner, Admin | `?format=json` | File download (JSON) | Full workspace data export (PRD §13.3). Logged. |
+| POST | `/workspaces/:id/settings` | Owner, Admin | Settings object (same fields as PATCH, plus notification prefs) | `{ workspace }` | Alias for PATCH where a full settings object is easier for the client. |
+
+---
+
+## 5. Stores
+
+Base: `/api/v1/stores`. A store is a sales channel inside a workspace
+(website, YouCan, Instagram…). `externalOrderId` uniqueness is per
+workspace + store.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/stores` | Member | `?page&limit` | `{ stores: [{ id, name, source, defaultCarrierId, isActive }] }` | Workspace-scoped. |
+| POST | `/stores` | Manager+ | `{ name, source, defaultCarrierId?, isActive? }` | `{ store }` | `source` ∈ `web, youcan, shopify, whatsapp, phone, instagram, manual`. |
+| GET | `/stores/:id` | Member | — | `{ store }` | |
+| PATCH | `/stores/:id` | Manager+ | `{ name?, defaultCarrierId?, isActive? }` | `{ store }` | |
+| DELETE | `/stores/:id` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference the store; deactivate instead. |
+
+---
+
+## 6. Products and variants
+
+Base: `/api/v1/products`. Money in centimes; `costPrice` is required
+before a variant can be sold (PRD §8.2).
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/products` | Member | `?page&limit&sort&search&isActive&storeId` | `{ products: [...] }` | Each product embeds its variants (summary) and computed `deliveredRevenue`, `returnRate` when `?includeStats=true`. |
+| POST | `/products` | Manager+ | `{ name, description?, images?, isActive?, variants: [{ sku, attributes: { colour?, size?, ... }, price, costPrice, stockQty, lowStockThreshold? }] }` | `{ product }` | `sku` unique per workspace (`409` on clash). `price`/`costPrice` in centimes. |
+| GET | `/products/:id` | Member | `?includeStats` | `{ product }` | |
+| PATCH | `/products/:id` | Manager+ | `{ name?, description?, images?, isActive? }` | `{ product }` | Price changes go through the variant endpoints; never rewrites past orders. |
+| DELETE | `/products/:id` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference it; deactivate instead. |
+| POST | `/products/:id/variants` | Manager+ | `{ sku, attributes, price, costPrice, stockQty, lowStockThreshold? }` | `{ variant }` | |
+| PATCH | `/products/:id/variants/:variantId` | Manager+ | `{ price?, costPrice?, stockQty?, lowStockThreshold?, attributes?, isActive? }` | `{ variant }` | `stockQty` here is a *correction* that creates a StockMovement (`adjustment`) — there is no silent set. |
+| DELETE | `/products/:id/variants/:variantId` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference it. |
+| GET | `/products/:id/variants/:variantId/stock` | Member | — | `{ variantId, stockQty, reservedQty, availableQty, movements: [...] }` | Paginated movements. |
+| POST | `/products/:id/variants/:variantId/stock` | Manager+ | `{ type: "restock"\|"adjustment"\|"damage"\|"loss", qtyDelta, reason, note? }` | `{ movement, stockQty }` | Stock only moves through this endpoint (PRD §8.3). `qtyDelta` signed; `sale`/`return` types are system-only and rejected here (`422`). |
+| GET | `/products/low-stock` | Manager+ | `?page&limit` | `{ variants: [{ variantId, productName, sku, stockQty, lowStockThreshold }] }` | `stockQty ≤ lowStockThreshold`. |
+| GET | `/products/:id/performance` | Manager+ | `?startDate&endDate` | `{ deliveredOrders, deliveredRevenue, returnRate, grossProfit, netProfit }` | Delivered basis only; created-order counts shown separately. |
+
+**Variant resource shape:**
+
+```json
+{ "id": "var_01…", "productId": "prod_01…", "sku": "RUFFLE-BORD-S",
+  "attributes": { "colour": "Bordeaux", "size": "S" },
+  "price": 24900, "costPrice": 9000, "stockQty": 40,
+  "lowStockThreshold": 5, "isActive": true, "currency": "MAD" }
+```
+
+---
+
+## 7. Customers
+
+Base: `/api/v1/customers`. Keyed by `workspaceId + normalised phone`
+(PRD §7.2). Metrics are computed from order history, never stored as
+hand-entered facts.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/customers` | Member | `?page&limit&sort&search&tag&returnRateBand` (`returnRateBand` ∈ `low, medium, high`) | `{ customers: [...] }` | `search` matches name or phone. |
+| POST | `/customers` | Operator+ | `{ name, phone, city?, address?, tags?, notes? }` | `{ customer }` | Phone normalised (§1, PRD §4.4); duplicate phone → `409` with the existing customer id. |
+| GET | `/customers/:id` | Member | — | `{ customer, metrics, orders: [...] }` | `metrics`: `totalOrders, deliveredOrders, cancelledOrders, returnedOrders, returnRate, totalDeliveredRevenue, totalDeliveredRevenueSettled, firstOrderAt, lastOrderAt`. `orders` is the latest 20 (paginated via `GET /customers/:id/orders`). |
+| GET | `/customers/:id/orders` | Member | `?page&limit&status` | `{ orders: [...] }` | Full order history. |
+| PATCH | `/customers/:id` | Operator+ | `{ name?, city?, address?, tags?, notes?, whatsappOptIn? }` | `{ customer }` | `whatsappOptIn` changes are logged (consent trail). |
+| POST | `/customers/:id/notes` | Operator+ | `{ text }` | `{ note }` | Append-only notes; notes are never edited in place. |
+| POST | `/customers/:id/tags` | Operator+ | `{ tag }` / `{ tags: [] }` | `{ customer }` | Adds tags; duplicates ignored. |
+| DELETE | `/customers/:id/tags/:tag` | Operator+ | — | `{ customer }` | |
+| POST | `/customers/merge` | Manager+ | `{ keepId, mergeId }` | `{ customer }` | Preserves both histories; merge event in AuditLogs (PRD §7.2). |
+| GET | `/customers/:id/export` | Manager+ | — | File download (JSON) | Single-customer data export. |
+| DELETE | `/customers/:id` | Owner, Admin | `{ reason }` | `{ "anonymised": true }` | Anonymises the customer; orders keep their financial records with an anonymised snapshot (PRD §7.2). |
+
+**Customer resource shape:**
+
+```json
+{ "id": "cus_01…", "name": "Fatima Zahra", "phone": "+212612345678",
+  "phoneNational": "06 12 34 56 78", "city": "Casablanca",
+  "address": "12 Rue Moussa Bnou Noussair", "tags": ["vip"],
+  "whatsappOptIn": "opted_in", "whatsappOptInAt": "2026-12-09T09:00:00.000Z",
+  "metrics": { "totalOrders": 5, "deliveredOrders": 4, "cancelledOrders": 0,
+    "returnedOrders": 1, "returnRate": 0.25, "totalDeliveredRevenue": 99600,
+    "totalDeliveredRevenueSettled": 74700,
+    "firstOrderAt": "2026-11-02T10:00:00.000Z", "lastOrderAt": "2026-12-08T18:00:00.000Z" },
+  "currency": "MAD" }
+```
+
+---
+
+## 8. Orders
+
+Base: `/api/v1/orders`. The operational core. All money in centimes.
+Order numbers are generated server-side, sequential per workspace.
+
+### 8.1 Order resource shape
+
+```json
+{ "id": "ord_01…", "orderNumber": "CCO-000123", "externalOrderId": "YC-88412",
+  "storeId": "sto_01…", "workspaceId": "ws_01…",
+  "customerId": "cus_01…",
+  "customer": { "name": "Fatima Zahra", "phone": "+212612345678",
+    "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair", "notes": "" },
+  "items": [
+    { "productId": "prod_01…", "variantId": "var_01…", "sku": "RUFFLE-BORD-S",
+      "name": "Ruffle Abaya", "variantLabel": "Bordeaux / S",
+      "unitPrice": 24900, "unitCost": 9000, "qty": 1, "lineTotal": 24900 }
+  ],
+  "subtotal": 24900, "discount": 0, "shippingCharge": 0,
+  "codAmount": 24900, "currency": "MAD",
+  "status": "confirmed", "paymentStatus": "unpaid",
+  "shippingStatus": "not_shipped", "settlementStatus": "not_due",
+  "source": "youcan", "tags": [], "notes": "Called, confirmed 10:30",
+  "customerNotes": "", "carrierId": null, "trackingNumber": null,
+  "confirmationAttempts": 1, "possibleDuplicateOf": null,
+  "createdBy": "u_01…", "createdAt": "2026-12-09T10:30:00.000Z",
+  "updatedAt": "2026-12-09T10:35:00.000Z" }
+```
+
+### 8.2 Endpoints
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/orders` | Member | `?page&limit&sort&search&status&paymentStatus&shippingStatus&settlementStatus&city&storeId&carrierId&source&customerId&startDate&endDate&tag` | `{ orders: [...] }` | `search` matches order number, customer name, phone. `sort` allow-list: `createdAt, codAmount, status, updatedAt`. |
+| POST | `/orders` | Operator+ | See example §8.3 | `{ order }` (`201`) | Server recomputes `codAmount`; mismatch with a client-supplied amount → `422`. Creates the Customer if needed, reserves stock, writes an OrderEvent (`created`). Accepts `Idempotency-Key`. |
+| GET | `/orders/:id` | Member | — | `{ order, events: [...] }` | `events` = latest OrderEvents (append-only). |
+| PATCH | `/orders/:id` | Operator+ | `{ customer?, address?, city?, notes?, tags?, items? }` | `{ order }` | Items/prices editable only while status ∈ `new, pending_confirmation, confirmed`; otherwise `409 INVALID_TRANSITION`. Every change writes an OrderEvent. |
+| POST | `/orders/:id/transition` | Operator+ (see notes) | See example §8.4 | `{ order, event }` | Validates the transition table (PRD §6.3); `delivered` manual transition requires Manager+; `returned` via this endpoint is rejected — use Returns (§10). |
+| POST | `/orders/bulk` | Manager+ | `{ action, orderIds: [], params? }` — `action` ∈ `confirm, cancel, assign_carrier, add_tag, export` | `{ results: [{ orderId, success, error? }], summary: { succeeded, failed } }` | Atomic per order; each success writes an OrderEvent. `assign_carrier` takes `params: { carrierId }`. |
+| GET | `/orders/:id/events` | Member | `?page&limit` | `{ events: [{ id, actor, actorName, previousStatus, newStatus, source, note, createdAt }] }` | Append-only history. |
+| POST | `/orders/:id/notes` | Operator+ | `{ text }` | `{ note, order }` | Internal note; also an OrderEvent. |
+| GET | `/orders/export` | Manager+ | Same filters as `GET /orders` + `format=csv` | CSV file download (streamed) | Honours filters; logged in AuditLogs. |
+| POST | `/orders/import` | Manager+ | Multipart `file` (CSV) + `{ storeId?, defaultSource? }` | `{ importJob }` (`202`) — job id, status `queued` | Background job; poll `GET /imports/:id` (§8.5). Template: `GET /orders/import/template`. |
+| GET | `/orders/import/template` | Manager+ | — | CSV template file | Documented columns (PRD §6.7). |
+| GET | `/orders/duplicates` | Manager+ | `?page&limit` | `{ orders: [...] }` | Orders flagged `possibleDuplicateOf` awaiting review. |
+| POST | `/orders/:id/duplicates/resolve` | Manager+ | `{ resolution: "not_duplicate" \| "duplicate_cancel", duplicateOfId? }` | `{ order }` | `duplicate_cancel` cancels this order with reason `duplicate`. |
+
+### 8.3 Example — create order
+
+```json
+// POST /api/v1/orders   (header X-Workspace-Id: ws_01…)
+// Idempotency-Key: 7f3a… (optional, recommended)
+
+// Request
+{ "storeId": "sto_01…", "source": "phone",
+  "customer": { "name": "Fatima Zahra", "phone": "0612345678",
+    "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair" },
+  "items": [ { "variantId": "var_01…", "qty": 1 } ],
+  "discount": 0, "shippingCharge": 0, "notes": "Called, confirmed 10:30" }
+
+// 201 — note: unitPrice/unitCost are snapshotted from the variant;
+// the client sends only variantId + qty, never prices.
+{ "success": true,
+  "data": {
+    "id": "ord_01…", "orderNumber": "CCO-000123",
+    "customer": { "name": "Fatima Zahra", "phone": "+212612345678",
+      "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair" },
+    "items": [
+      { "variantId": "var_01…", "sku": "RUFFLE-BORD-S",
+        "name": "Ruffle Abaya", "variantLabel": "Bordeaux / S",
+        "unitPrice": 24900, "unitCost": 9000, "qty": 1, "lineTotal": 24900 }
+    ],
+    "subtotal": 24900, "discount": 0, "shippingCharge": 0,
+    "codAmount": 24900, "currency": "MAD",
+    "status": "new", "paymentStatus": "unpaid",
+    "shippingStatus": "not_shipped", "settlementStatus": "not_due",
+    "source": "phone", "createdAt": "2026-12-09T10:30:00.000Z" },
+  "meta": {}, "error": null }
+```
+
+Notes: `unitPrice`/`unitCost` are **never** accepted from the client —
+they are read from the variant at creation time. Sending them returns
+`422`. This prevents a caller from inventing a price or a zero cost.
+
+### 8.4 Example — status transition
+
+```json
+// POST /api/v1/orders/ord_01…/transition
+{ "to": "confirmed", "note": "Customer confirmed by phone" }
+
+// 200
+{ "success": true,
+  "data": {
+    "order": { "id": "ord_01…", "orderNumber": "CCO-000123",
+      "status": "confirmed", "updatedAt": "2026-12-09T10:35:00.000Z" },
+    "event": { "id": "evt_01…", "actor": "u_01…", "actorName": "Operator",
+      "previousStatus": "new", "newStatus": "confirmed",
+      "source": "manual", "note": "Customer confirmed by phone",
+      "createdAt": "2026-12-09T10:35:00.000Z" } },
+  "meta": {}, "error": null }
+
+// Illegal transition → 409
+{ "success": false, "data": null, "meta": {},
+  "error": { "code": "INVALID_TRANSITION",
+    "message": "Cannot move order from 'delivered' to 'confirmed'",
+    "details": [ { "field": "to", "message": "Allowed from delivered: returned (via Returns only)" } ] } }
+```
+
+### 8.5 Import jobs
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/imports` | Manager+ | `?page&limit&kind&status` | `{ importJobs: [...] }` | |
+| GET | `/imports/:id` | Manager+ | — | `{ importJob }` | `importJob`: `{ id, kind: "orders", fileName, status: "queued\|processing\|completed\|failed", totalRows, importedRows, skippedRows, errorRows, duplicateRows, errors: [{ rowNumber, reason }] (capped at 50), createdAt, completedAt }`. Raw rows retained (cap 10,000/import). |
+| POST | `/imports/:id/reprocess` | Manager+ | — | `{ importJob }` (`202`) | Re-runs normalisation/dedupe from stored raw rows — no re-upload. |
+| DELETE | `/imports/:id` | Owner, Admin | — | `{ "deleted": true }` | Deletes the job record + stored raw rows, not the imported orders. |
+
+---
+
+## 9. Shipments, carriers, returns
+
+### 9.1 Shipments and carriers
+
+Base: `/api/v1/shipments`, `/api/v1/carriers`.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/carriers` | Member | — | `{ carriers: [{ id, name, code, adapter, status, supportsTracking, supportsCodSettlement }] }` | `adapter: "mock"` is labelled as such until a real carrier is configured (PRD §10.1). |
+| GET | `/carriers/:id` | Member | — | `{ carrier }` | |
+| POST | `/carriers` | Owner, Admin | `{ name, code, adapter, config? }` | `{ carrier }` | `config` holds adapter settings; secrets are stored encrypted and never returned. **Adapter-defined:** the config shape depends on the carrier; see §11. |
+| PATCH | `/carriers/:id` | Owner, Admin | `{ name?, isActive?, config? }` | `{ carrier }` | |
+| POST | `/shipments` | Operator+ | `{ orderId, carrierId }` | `{ shipment, order }` (`201`) | Creates the shipment via the carrier adapter; moves order `ready_to_ship → shipped` in the same operation; writes an OrderEvent. If the carrier call fails, no shipment and no status change (`502 PROVIDER_ERROR`). |
+| GET | `/shipments` | Member | `?page&limit&status&carrierId&startDate&endDate` | `{ shipments: [...] }` | |
+| GET | `/shipments/:id` | Member | — | `{ shipment, events: [...] }` | |
+| GET | `/shipments/track/:trackingNumber` | Public (link token) | `?token=` | `{ shipment, events }` | Shareable customer tracking link; token-scoped, no auth, no other order data exposed. |
+| POST | `/shipments/:id/cancel` | Manager+ | `{ reason }` | `{ shipment, order }` | Cancels via the carrier adapter; order returns to `ready_to_ship` only if the carrier confirms cancellation. |
+| POST | `/shipments/:id/sync` | Operator+ | — | `{ shipment }` | Pulls the latest tracking state from the carrier adapter (manual refresh). |
+
+**Shipment resource shape:**
+
+```json
+{ "id": "shp_01…", "orderId": "ord_01…", "orderNumber": "CCO-000123",
+  "carrierId": "car_01…", "carrierName": "Mock Carrier",
+  "trackingNumber": "MOCK-000123", "status": "in_transit",
+  "codAmount": 24900, "currency": "MAD", "labelUrl": null,
+  "events": [ { "status": "picked_up", "label": "Picked up", "at": "2026-12-09T12:00:00.000Z" } ],
+  "createdAt": "2026-12-09T11:00:00.000Z" }
+```
+
+### 9.2 Returns
+
+Base: `/api/v1/returns`.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/returns` | Manager+ | `?page&limit&status&reason&disposition&startDate&endDate` | `{ returns: [...] }` | |
+| POST | `/returns` | Manager+ | `{ orderId, reason, items: [{ variantId, qty }], note? }` | `{ return: {...} }` (`201`) | Order must be `delivered`, `in_transit`, or `delivery_problem`; otherwise `409`. |
+| GET | `/returns/:id` | Manager+ | — | `{ return: {...}, order }` | |
+| POST | `/returns/:id/resolve` | Manager+ | `{ disposition, returnShippingCost?, resolution?, note? }` | `{ return: {...}, order }` | `disposition` ∈ `resellable, damaged, lost, unrecoverable`. Resolving sets the order to `returned`, restores stock only if `resellable`, and creates return-cost ledger entries (PRD §9.4). |
+| POST | `/returns/:id/exchange` | Manager+ | `{ items: [{ variantId, qty }], ...order fields }` | `{ return: {...}, newOrder }` (`201`) | Creates the replacement order linked by `exchangeOfOrderId`. |
+
+**Return resource shape:**
+
+```json
+{ "id": "ret_01…", "orderId": "ord_01…", "orderNumber": "CCO-000123",
+  "reason": "refused_at_door", "status": "received",
+  "disposition": "resellable", "returnShippingCost": 1500,
+  "resolution": "refunded_to_stock", "currency": "MAD",
+  "createdAt": "2026-12-09T15:00:00.000Z" }
+```
+
+---
+
+## 10. Finance
+
+Base: `/api/v1/finance`. All money in centimes. All reports state their
+`basis` (`realised` / `expected` / `both`) and their period — a profit
+figure without a basis is not returned by these endpoints.
+
+### 10.1 Expenses
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/finance/expenses` | Manager+ | `?page&limit&category&startDate&endDate` | `{ expenses: [...] }` | `category` ∈ `advertising, packaging, shipping, rent, salaries, tools, fees, other`. |
+| POST | `/finance/expenses` | Manager+ | `{ date, category, amount, note?, campaignRef?, receiptFileId? }` | `{ expense }` (`201`) | `amount` in centimes. Advertising expenses feed the allocation in §10.4. |
+| GET | `/finance/expenses/:id` | Manager+ | — | `{ expense }` | |
+| PATCH | `/finance/expenses/:id` | Owner, Admin | `{ date?, category?, amount?, note? }` | `{ expense }` | Edits are logged; the original is preserved via a reversal ledger entry, not overwritten. |
+| DELETE | `/finance/expenses/:id` | Owner, Admin | — | `{ "deleted": true }` | Creates a reversal ledger entry; the expense is voided, not erased. |
+
+### 10.2 Ledger
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/finance/ledger` | Manager+ | `?page&limit&type&orderId&startDate&endDate` | `{ entries: [...] }` | Append-only; no PATCH/DELETE endpoints exist by design. |
+| GET | `/finance/ledger/export` | Manager+ | Same filters + `format=csv` | CSV file download | For the accountant (PRD §9.7 F5). Logged. |
+
+**Ledger entry shape:**
+
+```json
+{ "id": "led_01…", "orderId": "ord_01…", "carrierPayoutId": null,
+  "type": "cod_settled", "amount": 24900, "direction": "credit",
+  "status": "actual", "currency": "MAD",
+  "source": "carrier_payout", "reference": "PAY-2026-12-09-01",
+  "createdAt": "2026-12-09T16:00:00.000Z" }
+```
+
+### 10.3 COD reconciliation and carrier payouts
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/finance/reconciliation` | Manager+ | `?startDate&endDate&carrierId&status` | See example §10.5 | Summary + outstanding + exceptions. |
+| GET | `/finance/carrier-payouts` | Manager+ | `?page&limit&carrierId&status&startDate&endDate` | `{ payouts: [...] }` | |
+| POST | `/finance/carrier-payouts` | Manager+ | `{ carrierId, payoutReference, payoutDate, totalAmount, allocations: [{ orderId, amount }] }` | `{ payout }` (`201`) | Creates `cod_settled` entries; updates each order's `settlementStatus` (`awaiting_settlement → partially_settled → settled`). Sum of allocations must equal `totalAmount` or the call is rejected (`422`). |
+| GET | `/finance/carrier-payouts/:id` | Manager+ | — | `{ payout, allocations: [{ orderId, orderNumber, amount, status }] }` | |
+| POST | `/finance/carrier-payouts/import` | Manager+ | Multipart `file` (CSV: payout reference, order number/tracking, amount) | `{ importJob }` (`202`) | **Fallback reconciliation path** when a carrier has no API: a payout is imported from a file and matched the same way (PRD §15.1). Unmatched lines become exceptions. |
+| PATCH | `/finance/carrier-payouts/:id` | Owner, Admin | `{ status: "confirmed" \| "disputed", note? }` | `{ payout }` | Disputing a payout sets its orders back to `awaiting_settlement`/`disputed` with reversal ledger entries. |
+| GET | `/finance/reconciliation/exceptions` | Manager+ | `?page&limit` | `{ exceptions: [{ type, orderId, orderNumber, expected, settled, reason }] }` | Types: `unmatched_payout_line`, `short_paid`, `over_paid`, `overdue_unsettled`. Never auto-written off. |
+
+### 10.4 Profit report
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/finance/profit` | Manager+ | `?startDate&endDate&storeId&city&carrierId&productId&adAllocationMode` | See example §10.6 | `adAllocationMode` overrides the workspace default for this report only; the mode used is returned in `meta`. |
+| GET | `/finance/profit/by-product` | Manager+ | `?startDate&endDate` | `{ rows: [{ productId, name, deliveredOrders, deliveredRevenue, grossProfit, netProfit }] }` | |
+| GET | `/finance/profit/by-city` | Manager+ | `?startDate&endDate` | `{ rows: [{ city, deliveredOrders, deliveredRevenue, returnRate, netProfit }] }` | |
+| GET | `/finance/profit/by-carrier` | Manager+ | `?startDate&endDate` | `{ rows: [{ carrierId, name, deliveredOrders, deliveryRate, returnRate, netProfit }] }` | |
+
+### 10.5 Example — reconciliation summary
+
+```json
+// GET /api/v1/finance/reconciliation?startDate=2026-12-01&endDate=2026-12-09
+{ "success": true,
+  "data": {
+    "period": { "startDate": "2026-12-01", "endDate": "2026-12-09", "timezone": "Africa/Casablanca" },
+    "currency": "MAD",
+    "expectedCod": 1245000,
+    "settledCod": 996000,
+    "outstandingCod": 249000,
+    "overdueCod": 49800,
+    "overdueThresholdDays": 7,
+    "byCarrier": [
+      { "carrierId": "car_01…", "carrierName": "Mock Carrier",
+        "expectedCod": 1245000, "settledCod": 996000, "outstandingCod": 249000 }
+    ],
+    "exceptions": [
+      { "type": "short_paid", "orderId": "ord_02…", "orderNumber": "CCO-000118",
+        "expected": 24900, "settled": 20000, "reason": "Settled 4,900 less than COD" }
+    ] },
+  "meta": { "basis": "settled_vs_expected" }, "error": null }
+```
+
+### 10.6 Example — profit report
+
+```json
+// GET /api/v1/finance/profit?startDate=2026-12-01&endDate=2026-12-09
+{ "success": true,
+  "data": {
+    "period": { "startDate": "2026-12-01", "endDate": "2026-12-09", "timezone": "Africa/Casablanca" },
+    "currency": "MAD",
+    "basis": "realised",
+    "deliveredOrders": 40, "returnedOrders": 6, "cancelledOrders": 8,
+    "returnRate": 0.15,
+    "revenue": { "settled": 996000, "expected": 249000, "totalDelivered": 1245000 },
+    "costs": {
+      "productCost": 360000, "packagingCost": 20000, "shippingCost": 120000,
+      "returnShippingCost": 9000, "fees": 15000, "otherExpenses": 30000
+    },
+    "advertising": { "totalSpend": 100000, "allocationMode": "per_delivered",
+      "allocated": 100000, "unallocated": 0 },
+    "profit": { "grossProfit": 451000, "netProfit": 321000, "netMargin": 0.3221 },
+    "perOrder": { "costPerDelivered": 2500, "avgRealisedProfit": 8025 },
+    "breakdown": {
+      "note": "Realised profit uses settled COD only. Expected profit (delivered, unsettled) is 178,500 and is reported separately, not added here.",
+      "expectedProfit": 178500,
+      "rounding": "Integer centimes; ad-allocation remainder assigned to the largest order in the set."
+    } },
+  "meta": { "adAllocationMode": "per_delivered", "computedAt": "2026-12-09T16:00:00.000Z" },
+  "error": null }
+```
+
+Formulas: PRD §9.4. `netMargin` is `null` (not `0`) when settled
+revenue is `0`. Returned orders contribute `0` revenue and appear only
+in `costs.returnShippingCost` (plus product cost when disposition is
+`damaged`/`lost`/`unrecoverable`). Cancelled orders contribute `0`
+revenue and `0` product/shipping cost; their ad cost is included in
+`advertising.allocated` only under the `per_order` mode.
+
+---
+
+## 11. Dashboard and analytics
+
+Base: `/api/v1/analytics`, `/api/v1/dashboard`. All figures are computed
+from real backend data (PRD §11.1); an empty workspace returns
+`hasData: false` and empty series, never invented numbers.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/dashboard/overview` | Member | `?startDate&endDate` (default: last 30 days) | `{ kpis, funnel, series, topProducts, byCity, byCarrier, queues }` | Single call for the dashboard. `kpis`: realised/expected profit, outstanding + overdue COD, delivered orders, return rate, cost per delivered, net margin. `funnel`: counts new → confirmed → shipped → delivered → returned/cancelled. `queues`: confirmation queue size + oldest age, reconciliation exceptions count, low-stock count. |
+| GET | `/analytics/orders` | Manager+ | `?startDate&endDate&groupBy=day\|week\|month&storeId&city&carrierId` | `{ series: [{ date, created, confirmed, shipped, delivered, returned, cancelled }] }` | |
+| GET | `/analytics/revenue` | Manager+ | Same + `basis=realised\|expected` | `{ series: [{ date, settledRevenue, expectedRevenue, netProfit }] }` | |
+| GET | `/analytics/delivery-performance` | Manager+ | `?startDate&endDate` | `{ byCity: [...], byCarrier: [...], avgDaysToDeliver }` | Delivery rate, avg days to deliver, return rate per dimension. |
+| GET | `/analytics/customers` | Manager+ | `?startDate&endDate` | `{ repeatRate, topCustomers: [...] }` | |
+
+---
+
+## 12. Automation, integrations, webhooks, AI
+
+### 12.1 Automation rules and runs
+
+Base: `/api/v1/automation`.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/automation/rules` | Manager+ | `?page&limit&enabled&trigger` | `{ rules: [...] }` | |
+| POST | `/automation/rules` | Manager+ | `{ name, trigger, conditions: [{ field, operator, value }], actions: [{ type, params }], enabled? }` | `{ rule }` (`201`) | `trigger` ∈ `order_created, order_confirmed, order_shipped, order_delivered, order_returned, order_no_answer, payout_received`. `actions[].type` ∈ `send_whatsapp_template, create_task, assign_member, add_tag, change_status`. `change_status` is validated against the transition table. No visual editor in MVP (PRD §12.1). |
+| GET | `/automation/rules/:id` | Manager+ | — | `{ rule }` | |
+| PATCH | `/automation/rules/:id` | Manager+ | `{ name?, conditions?, actions?, enabled? }` | `{ rule }` | |
+| DELETE | `/automation/rules/:id` | Manager+ | — | `{ "deleted": true }` | Runs are kept for audit. |
+| GET | `/automation/runs` | Manager+ | `?page&limit&ruleId&status&orderId` | `{ runs: [...] }` | `run`: `{ id, ruleId, orderId, actions: [{ type, status, error? }], status, retryCount, createdAt }`. |
+| GET | `/automation/tasks` | Operator+ | `?page&limit&status&assigneeId` | `{ tasks: [...] }` | Follow-up tasks created by rules (or manually). |
+| POST | `/automation/tasks` | Operator+ | `{ orderId?, title, assigneeId?, dueAt? }` | `{ task }` (`201`) | |
+| PATCH | `/automation/tasks/:id` | Operator+ | `{ status: "open"\|"done"\|"cancelled", assigneeId? }` | `{ task }` | |
+
+### 12.2 Integrations
+
+Base: `/api/v1/integrations`. **Adapter-defined** (§11 intro): the
+provider-specific `config` shape and the exact capabilities are defined
+per adapter in `docs/SYSTEM_ARCHITECTURE.md` (Phase 1) once the provider
+is chosen. No endpoint here claims a live provider connection until a
+health check has succeeded against the real provider (or the labelled
+mock).
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/integrations` | Manager+ | — | `{ integrations: [{ id, provider, status, adapter, lastSyncAt, lastError, health }] }` | `provider` ∈ `whatsapp, carrier:<code>, youcan, shopify, meta_capi, email`. `status` ∈ `not_configured, mock, connected, error`. `adapter: "mock"` is always labelled. |
+| POST | `/integrations/:provider/connect` | Owner, Admin | `{ config }` (**adapter-defined**, secrets encrypted at rest) | `{ integration, health }` | Runs a health check; on failure returns `502 PROVIDER_ERROR` and stores `lastError` — the integration is *not* marked connected. |
+| POST | `/integrations/:provider/disconnect` | Owner, Admin | — | `{ integration }` | Credentials are deleted, not just hidden. Logged. |
+| GET | `/integrations/:provider/health` | Manager+ | — | `{ status, lastSyncAt, lastError, detail }` | Honest health: a failed check returns `status: "error"` with the safe error, never a cached "connected". |
+| POST | `/integrations/:provider/sync` | Manager+ | `{ kind? }` | `{ job }` (`202`) | Starts a background sync job (orders, tracking, payouts — provider-dependent). |
+| GET | `/integrations/:provider/logs` | Manager+ | `?page&limit` | `{ logs: [...] }` | Per-provider request/response log (no secrets, no full message bodies with customer PII beyond what the merchant needs). |
+
+**WhatsApp (provider `whatsapp`) — adapter-defined endpoints:**
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/integrations/whatsapp/templates` | Manager+ | — | `{ templates: [{ name, language, status, category }] }` | Templates are provider-approved; the list comes from the provider (or the mock's documented set). |
+| POST | `/integrations/whatsapp/templates` | Manager+ | `{ name, language, category, body, variables? }` | `{ template }` (`201`) | Submits a template for approval; status `pending` until the provider approves. |
+| POST | `/integrations/whatsapp/send` | Operator+ | `{ customerId \| phone, template, language, params: [] }` | `{ message }` (`202`) | Checks consent first: `optedOut` → `422` with `code: "CONSENT_REQUIRED"` and no send. Queued as a background job. |
+| GET | `/integrations/whatsapp/messages` | Manager+ | `?page&limit&customerId&status` | `{ messages: [{ id, customerId, template, status, cost?, sentAt }] }` | `status` ∈ `queued, sent, delivered, read, failed`. `cost` only when the provider reports it (PRD §12.3). |
+
+### 12.3 Webhooks (inbound)
+
+Base: `/api/v1/webhooks`. **No cookie/Bearer auth** — authentication is
+the provider's signature, verified before any processing. Rate-limited
+(§1.7). Every webhook handler is idempotent (§1.6).
+
+| Method | Path | Auth | Request body | Response | Notes |
+|---|---|---|---|---|---|
+| POST | `/webhooks/carriers/:carrierCode` | Carrier signature (provider-defined header) | Provider payload (**adapter-defined** — parsed by the carrier adapter) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | Verifies signature where the carrier supports it; unverifiable → `401`, logged, not processed. Updates `shippingStatus`/order `status` through the transition table; duplicate delivery (same carrier event id) → `duplicate: true`, no second OrderEvent. Unknown tracking number → `200` with `data.processed: false` + a logged warning (carriers retry on non-2xx; a `404` would cause a retry storm). |
+| POST | `/webhooks/whatsapp` | WhatsApp signature (`X-Hub-Signature-256`) | Meta webhook payload (**adapter-defined**) | `200` | Verifies signature; updates `Message.status` (`sent/delivered/read/failed`); handles opt-out replies by setting `whatsappOptIn: opted_out`. `GET /webhooks/whatsapp` handles the Meta verification challenge (`hub.mode=subscribe`, `hub.verify_token`) — the verify token is env-configured, never in code. |
+| POST | `/webhooks/stores/:storeId` | Store signature (provider-defined) | Provider payload (**adapter-defined**) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | YouCan/Shopify order webhooks; `externalOrderId` is the idempotency key; a failed mapping creates no partial order. |
+| POST | `/webhooks/meta-capi` | — | — | `501 NOT_IMPLEMENTED` | Reserved. Returns honest `501` until the Meta Conversions API integration is built (PRD §12.2). |
+
+**Webhook security rules (all providers):**
+
+- Raw body is preserved for signature verification (JSON parsing happens
+  after verification).
+- A webhook that fails signature verification is never retried internally
+  and never processed; the rejection is logged with provider + timestamp,
+  without the payload's secrets.
+- Processing failures (e.g. DB unavailable) return `500` so the provider
+  retries; successful-but-duplicate deliveries return `200`.
+
+### 12.4 AI Gateway
+
+Base: `/api/v1/ai`. All calls go through the gateway; no business code
+calls an LLM provider directly (PRD §12.4). Every response carries
+`mode` (`deterministic` | `llm`) and `provider`.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| POST | `/ai/ask` | Manager+ | `{ question }` | `{ answer, mode, provider, sources, confidence? }` | Answered from real aggregates only. With no data → `{ answer: "Insufficient data…", mode: "deterministic", hasData: false }`. Never invents. |
+| GET | `/ai/insights` | Manager+ | `?startDate&endDate` | `{ insights: [{ type, title, body, severity, supportingData, mode, provider }] }` | Deterministic insights first (e.g. return-rate outliers by city); LLM prose is an optional labelled layer. |
+| GET | `/ai/recommendations` | Manager+ | — | `{ recommendations: [{ recommendation, reasoning, expectedImpact, confidence, mode, provider }], hasData }` | Automation recommendations, ranked; none are applied automatically. |
+| POST | `/ai/message-suggestion` | Operator+ | `{ customerId, orderId?, intent }` (`intent` ∈ `confirm_order, delivery_follow_up, return_follow_up, win_back`) | `{ suggestion, mode, provider }` | A draft for the agent to edit/send; sending still requires the WhatsApp send endpoint + consent check. AI never sends a message itself. |
+| GET | `/ai/usage` | Owner, Admin | `?startDate&endDate` | `{ usage: [{ task, provider, model, tokensIn, tokensOut, costEstimate }], totalCostEstimate, limit, remaining }` | Workspace-level usage + cost; limit reached → deterministic fallback, not an error. |
+
+### 12.5 Subscriptions and billing
+
+Base: `/api/v1/billing`. **Phase 6** for live payment; until then the
+endpoints return the configured plan honestly and mark payment as
+"not yet configured" (PRD §12.5).
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/billing/subscription` | Owner, Admin | — | `{ subscription: { plan, status, currentPeriodEnd, limits, usage } }` | `limits`: `{ ordersPerMonth, seats, whatsappMessagesPerMonth, aiCallsPerMonth }`. |
+| GET | `/billing/plans` | Owner, Admin | — | `{ plans: [{ id, name, limits, price }] }` | Prices in centimes; a plan with no payment provider configured is labelled `payment_not_configured`. |
+| POST | `/billing/subscription/change-plan` | Owner | `{ planId }` | `{ subscription }` | Downgrade never deletes data; the workspace falls back to the new plan's limits. Payment collection is provider-dependent (Phase 6). |
+| GET | `/billing/usage` | Owner, Admin | `?startDate&endDate` | `{ usage: { orders, seats, whatsappMessages, aiCalls } }` | Current-period usage vs limits. |
+| GET | `/billing/invoices` | Owner, Admin | `?page&limit` | `{ invoices: [] }` | Empty until a billing provider is connected; returns `[]` honestly, not fake invoices. |
+
+### 12.6 Audit logs and settings
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/audit-logs` | Manager+ | `?page&limit&action&entity&userId&startDate&endDate` | `{ logs: [{ id, userId, actorName, action, entity, entityId, details, createdAt }] }` | Append-only. Actions include auth events, role changes, `delivered`/`returned`/`cancelled` transitions, financial config changes, expense/payout creation, exports, integration connect/disconnect, customer merges. |
+| GET | `/settings` | Member | — | `{ settings }` | Workspace settings (currency, timezone, language, packaging cost, COD overdue days, ad-allocation mode, notification prefs). |
+| PATCH | `/settings` | Owner, Admin | Settings object | `{ settings }` | Money-affecting changes are logged (same rule as §4). |
+
+---
+
+## 13. Health, version, and misc
+
+| Method | Path | Auth | Response | Notes |
+|---|---|---|---|---|
+| GET | `/health` | Public | `{ "success": true, "data": { "status": "ok", "version": "0.1.0", "db": "connected" } }` | Liveness only; no internal detail. |
+| GET | `/version` | Public | `{ "success": true, "data": { "apiVersion": "v1", "version": "0.1.0" } }` | |
+| POST | `/files/upload` | Manager+ | Multipart `file` + `{ purpose: "receipt" \| "label" \| "csv" }` | `{ file: { id, url, purpose } }` | S3-compatible storage; files are workspace-scoped; `url` is a short-lived signed URL. Max 10 MB; allowed types per purpose. |
+
+---
+
+## 14. What is *not* in this API (and why)
+
+| Not included | Reason |
+|---|---|
+| `DELETE /orders/:id` | Orders are never hard-deleted (PRD §6.6). Cancel them. |
+| `PATCH /finance/ledger/:id` | The ledger is append-only (PRD §9.2). Correct with a reversal entry. |
+| `POST /orders/:id/transition` with `to: "returned"` | Returns go through `/returns` (§9.2) so stock, costs, and disposition are recorded together. |
+| Any endpoint that accepts a client-supplied `unitPrice`, `unitCost`, or `codAmount` on order create | Prices/costs are read from the variant; `codAmount` is recomputed (§8.3). Accepting them would let a caller invent profit. |
+| Any endpoint that accepts a client-supplied `workspaceId` without membership verification | §1.2 — the server verifies membership on every call. |
+| Live WhatsApp / carrier / YouCan / Shopify / Meta request or response examples | No credentials exist and no provider sandbox has been exercised. Provider payloads are **adapter-defined** (§12) and will be documented from the provider's real documentation at implementation time, not invented now. |
+| Card-payment endpoints | COD-only MVP (PRD §3.2). |
+
+---
+
+## Appendix A — Endpoint checklist (for Phase 1–5 implementation)
+
+| Area | Endpoints | Phase |
+|---|---|---|
+| Auth | §2 | 1 |
+| Workspaces / members | §4 | 1 |
+| Stores | §5 | 1–2 |
+| Products / variants / stock | §6 | 2 |
+| Customers | §7 | 2 |
+| Orders (+ bulk, import/export, events) | §8 | 2 |
+| Shipments / carriers | §9.1 | 4 |
+| Returns | §9.2 | 5 |
+| Finance (expenses, ledger, payouts, reconciliation, profit) | §10 | 3 |
+| Dashboard / analytics | §11 | 3 |
+| Automation | §12.1 | 5 |
+| Integrations (WhatsApp, carriers, stores) | §12.2 | 4 |
+| Webhooks | §12.3 | 4 |
+| AI Gateway | §12.4 | 5 |
+| Billing | §12.5 | 6 |
+| Audit logs / settings / files / health | §12.6, §13 | 1 / 6 |
+
+## Appendix B — Traceability
+
+- Master prompt: `COD COMMERCE OS` (2026-12-09) — API standards (§18),
+  phases (§20), working rules (§21).
+- Companion document: `docs/PRODUCT_REQUIREMENTS.md` (same Phase 0) —
+  the product contract; section references (`PRD §…`) point at it.
+- Conventions reused from Waha's KDP Intelligence
+  (`kdp-intelligence/docs/api.md`): `/api/v1` base, `{ success, data,
+  meta, error }` envelope, HTTP-only cookie JWT, workspace resolution
+  from header/query/body with membership verification, `page`/`limit`
+  (default 20, max 100), error-code style. Deliberate differences:
+  money is integer centimes, not `Decimal128` (PRD §4.1); order
+  lifecycle, finance, and reconciliation are COD-specific and have no
+  KDP equivalent.
+- BaloBali order shape (`balobali-apk/abaya-app/server/src/models/Order.js`)
+  is the migration baseline for §8: same customer/items/totals concepts,
+  generalised to multi-tenant, cost-snapshotted, event-sourced orders.
