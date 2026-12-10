@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-10 (Phase 3 complete, exit gate passed; Phases 4–6 not started).
+> Last updated: 2026-12-10 (Phase 4 complete, exit gate PARTIAL — mock E2E green, live provider E2E blocked; Phases 5–6 not started).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -80,16 +80,16 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 4.1 Adapter framework: provider-agnostic interfaces, encrypted credentials | Not started | Backend Engineer | Depends on Phase 3 gate |
-| 4.2 Background jobs: Redis + BullMQ, retries, dead-letter, observability | Not started | Backend Engineer | Only now that slow external work exists |
-| 4.3 WhatsApp Business Platform: templates, consent, status webhooks, retries, logs, cost | Not started | Backend Engineer | Needs real credentials/sandbox |
-| 4.4 First carrier adapter: shipment, tracking, cancellation, status sync, COD data | Not started | Backend Engineer | Needs carrier account/sandbox |
-| 4.5 Webhook processing: signature verification, idempotency keys | Not started | Backend Engineer | Depends on 4.3, 4.4 |
-| 4.6 E-commerce adapter interfaces: YouCan, Shopify, integration framework | Not started | Backend Engineer | Interfaces only in MVP |
-| 4.7 Meta Conversions API: prepared only (interface + docs) | Not started | Backend Engineer | Not claimed as working |
-| 4.8 Frontend: Integrations page, Shipping page | Not started | Frontend Engineer | Depends on 4.3, 4.4 |
-| 4.9 Docs: integration setup guides, webhook contract, adapter guide | Not started | Architect | Verify provider docs first |
-| Phase 4 exit gate: WhatsApp + carrier E2E vs sandbox/real, idempotency tests green | Not started | Architect | Gate |
+| 4.1 Adapter framework: provider-agnostic interfaces, encrypted credentials | Done (backend) | Backend Engineer | AES-256-GCM, key from INTEGRATION_ENCRYPTION_KEY; health-check gate; mock WhatsApp + mock carrier; Meta Cloud adapter built, never exercised (no credentials) |
+| 4.2 Background jobs: Redis + BullMQ, retries, dead-letter, observability | Done (backend) | Backend Engineer | In-process queue default; BullMQ+Redis behind QUEUE_DRIVER=bullmq + REDIS_URL; retries exponential backoff, dead-letter, GET /jobs |
+| 4.3 WhatsApp Business Platform: templates, consent, status webhooks, retries, logs, cost | Done (backend, mock) | Backend Engineer | Docs verified 2026-12-10 (Graph API v27.0); mock adapter default; real Cloud adapter untested — BLOCKER: no WhatsApp Business app/credentials |
+| 4.4 First carrier adapter: shipment, tracking, cancellation, status sync, COD data | Done (backend, mock) | Backend Engineer | Mock carrier only (deterministic tracking MOCK-<orderNumber>); BLOCKER: no carrier chosen, no account/sandbox; Amana public sandbox not verifiable (search 2026-12-10) |
+| 4.5 Webhook processing: signature verification, idempotency keys | Done (backend) | Backend Engineer | HMAC-SHA256 raw-body verification (WhatsApp X-Hub-Signature-256, carrier HMAC); WebhookEvent idempotency; duplicate → 200 {duplicate:true}. QA 2026-12-10: no-secret dev fallback documented (§12.3) — production MUST configure the secret, otherwise forged webhooks are accepted |
+| 4.6 E-commerce adapter interfaces: YouCan, Shopify, integration framework | Done (backend) | Backend Engineer | Interfaces only — every method 501 NOT_IMPLEMENTED; no live calls, no fake connected states |
+| 4.7 Meta Conversions API: prepared only (interface + docs) | Done (backend) | Backend Engineer | Stub only — sendEvent throws 501 NOT_IMPLEMENTED; Purchase only ever for delivered/settled orders |
+| 4.8 Frontend: Integrations page, Shipping page | Done | Frontend Engineer + QA Engineer | Provider-keyed contract reconciled (QA 2026-12-10): provider-keyed routes added backend-side; Jobs panel wired to real GET /jobs; Shipping `codAmount`→`codAmountMinor` fix; server-side search; optional carrier (mock default); i18n parity 862 keys EN/FR/AR |
+| 4.9 Docs: integration setup guides, webhook contract, adapter guide | Done | QA Engineer | New docs/INTEGRATION_SETUP.md (setup per provider, webhook contract, adapter authoring, env vars, troubleshooting); API docs §9.1/§12.2 rewritten to the implemented contract + §16.1 QA notes; DATABASE_SCHEMA §21 + Appendix F updated |
+| Phase 4 exit gate: WhatsApp + carrier E2E vs sandbox/real, idempotency tests green | Partial | Architect | Gate — see verdict below. Mock E2E green (210/210 server tests, live smoke 33/33); live WhatsApp + carrier E2E vs sandbox/real is BLOCKED (no credentials, no carrier chosen) — NOT a pass |
 
 ## Phase 5 — Intelligence
 

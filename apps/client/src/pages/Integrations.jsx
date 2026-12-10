@@ -1,0 +1,701 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  FlaskConical,
+  Megaphone,
+  MessageCircle,
+  PlugZap,
+  RefreshCw,
+  ScrollText,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  Unplug,
+} from 'lucide-react'
+import { useWorkspace } from '../contexts/WorkspaceContext'
+import { useLanguage } from '../i18n/LanguageContext'
+import { PROVIDER_CATALOG, integrationService } from '../services/integrations'
+import { jobService } from '../services/jobs'
+import { isAtLeast } from '../lib/permissions'
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  FormField,
+  Input,
+  Modal,
+  Pagination,
+  Select,
+  Spinner,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui'
+import { apiErrorMessage, formatDateTime } from '../lib/utils'
+
+// Integrations (Phase 4, task 4.8) — docs/API_DOCUMENTATION.md §12.2.
+// Provider cards show status ONLY from GET /integrations — never a
+// hardcoded "connected". Connect runs the backend health check
+// (POST /:provider/connect) and a failed check leaves the integration
+// unconnected; disconnect deletes credentials server-side. Logs come
+// from GET /integrations/:provider/logs; sync enqueues an
+// `integration.sync` job (POST /:provider/sync → 202 { job }); the Jobs
+// panel lists GET /jobs. Meta Conversions API is prepared only
+// (webhook returns 501) and is never offered a connect button. An
+// integration served by the mock adapter is labelled "Test / Mock"
+// from its `adapter` field, whatever the provider.
+
+const PROVIDER_ICONS = {
+  whatsapp: MessageCircle,
+  mockCarrier: Truck,
+  youcan: ShoppingBag,
+  shopify: ShoppingBag,
+  metaCapi: Megaphone,
+}
+
+function integrationList(data) {
+  if (!data) return []
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data.integrations)) return data.integrations
+  return []
+}
+
+function logList(data) {
+  if (!data) return []
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data.logs)) return data.logs
+  return []
+}
+
+// Defensive label: the implemented statuses are not_connected /
+// pending_verification / connected / error (§16); the Phase 0 draft's
+// not_configured / mock are accepted defensively. Unknown future values
+// fall back to the raw status string instead of crashing or inventing
+// a label. A `mock` status is never treated as connected — mock-ness
+// is the `adapter` field, shown as a badge, not a status.
+function IntegrationStatusBadge({ status }) {
+  const { t } = useLanguage()
+  const key = `integrations.statuses.${status}`
+  const label = t(key)
+  const text = label === key ? status || '—' : label
+  const variant =
+    status === 'connected'
+      ? 'success'
+      : status === 'error'
+        ? 'danger'
+        : status === 'mock'
+          ? 'info'
+          : status === 'pending_verification'
+            ? 'warning'
+            : 'default'
+  return <Badge variant={variant}>{text}</Badge>
+}
+
+function ConnectModal({ provider, onClose, onConnected }) {
+  const { t } = useLanguage()
+  const queryClient = useQueryClient()
+  const [values, setValues] = useState({})
+  const [formError, setFormError] = useState('')
+  const [health, setHealth] = useState(null)
+
+  const connect = useMutation({
+    mutationFn: (config) => integrationService.connect(provider.provider, config),
+    onSuccess: (data) => {
+      setHealth(data?.health ?? { status: 'connected' })
+      queryClient.invalidateQueries({ queryKey: ['integrations'] })
+      onConnected()
+    },
+    onError: (err) => {
+      setFormError(apiErrorMessage(err, t('errors.serverError')))
+      setHealth(null)
+    },
+  })
+
+  const setValue = (name, value) => setValues((prev) => ({ ...prev, [name]: value }))
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    setFormError('')
+    const missing = provider.fields.filter((f) => f.required && !String(values[f.name] || '').trim())
+    if (missing.length > 0) {
+      setFormError(t('validation.required'))
+      return
+    }
+    const config = {}
+    for (const f of provider.fields) {
+      const v = String(values[f.name] || '').trim()
+      if (v) config[f.name] = v
+    }
+    connect.mutate(config)
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('integrations.connectTitle', { provider: t(`integrations.providers.${provider.key}.name`) })}
+      description={t('integrations.connectHint')}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {formError ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+            {formError}
+          </p>
+        ) : null}
+        {health ? (
+          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {t('integrations.healthOk')}
+          </p>
+        ) : null}
+        {provider.fields.length === 0 ? (
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-ink-800 dark:text-slate-400">
+            {t('integrations.noCredentialsNeeded')}
+          </p>
+        ) : (
+          provider.fields.map((field) => {
+            const labelKey = `integrations.fields.${field.name}`
+            const label = t(labelKey)
+            const placeholderKey = `integrations.placeholders.${field.name}`
+            const placeholder = t(placeholderKey)
+            return (
+              <FormField
+                key={field.name}
+                label={label === labelKey ? field.name : label}
+                htmlFor={`connect-${field.name}`}
+                required={field.required}
+              >
+                <Input
+                  id={`connect-${field.name}`}
+                  type={field.type === 'secret' ? 'password' : 'text'}
+                  autoComplete="off"
+                  placeholder={placeholder === placeholderKey ? '' : placeholder}
+                  value={values[field.name] || ''}
+                  onChange={(e) => setValue(field.name, e.target.value)}
+                />
+              </FormField>
+            )
+          })
+        )}
+        <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-ink-800 dark:text-slate-400">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {t('integrations.credentialsEncryptedHint')}
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" disabled={connect.isPending}>
+            {connect.isPending ? <Spinner label={t('common.loading')} /> : t('integrations.connect')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function DisconnectModal({ provider, integration, onClose }) {
+  const { t } = useLanguage()
+  const queryClient = useQueryClient()
+  const [formError, setFormError] = useState('')
+
+  const disconnect = useMutation({
+    mutationFn: () => integrationService.disconnect(provider.provider),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['integrations'] })
+      onClose()
+    },
+    onError: (err) => setFormError(apiErrorMessage(err, t('errors.serverError'))),
+  })
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('integrations.disconnectConfirmTitle', { provider: t(`integrations.providers.${provider.key}.name`) })}
+      description={t('integrations.disconnectConfirmHint')}
+    >
+      <div className="space-y-4">
+        {formError ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+            {formError}
+          </p>
+        ) : null}
+        {integration?.lastError ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t('integrations.lastError')}: {integration.lastError}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="destructive" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
+            {disconnect.isPending ? <Spinner label={t('common.loading')} /> : t('integrations.disconnect')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function ProviderCard({ provider, integration, canManage, onConnect, onDisconnect, onToggleLogs, logsOpen }) {
+  const { t, locale } = useLanguage()
+  const queryClient = useQueryClient()
+  const [healthResult, setHealthResult] = useState(null)
+  const [healthError, setHealthError] = useState('')
+  const [syncResult, setSyncResult] = useState(null)
+  const [syncError, setSyncError] = useState('')
+
+  const Icon = PROVIDER_ICONS[provider.key] || PlugZap
+  const status = integration?.status
+  // Only a health-check-passed `connected` counts as connected. A mock
+  // adapter reports `connected` too, but only after its health check —
+  // and it is labelled with the Test / Mock badge below.
+  const isConnected = status === 'connected'
+  const isMock = integration?.adapter === 'mock'
+
+  const healthCheck = useMutation({
+    mutationFn: () => integrationService.health(provider.provider),
+    onSuccess: (data) => {
+      setHealthResult(data)
+      setHealthError('')
+      queryClient.invalidateQueries({ queryKey: ['integrations'] })
+    },
+    onError: (err) => {
+      setHealthResult(null)
+      setHealthError(apiErrorMessage(err, t('errors.serverError')))
+    },
+  })
+
+  const sync = useMutation({
+    mutationFn: () => integrationService.sync(provider.provider),
+    onSuccess: (data) => {
+      setSyncResult(data?.job ?? data ?? null)
+      setSyncError('')
+      queryClient.invalidateQueries({ queryKey: ['jobs'] })
+    },
+    onError: (err) => {
+      setSyncResult(null)
+      setSyncError(apiErrorMessage(err, t('errors.serverError')))
+    },
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <CardTitle className="text-base">{t(`integrations.providers.${provider.key}.name`)}</CardTitle>
+              <CardDescription>{t(`integrations.providers.${provider.key}.description`)}</CardDescription>
+            </div>
+          </div>
+          <IntegrationStatusBadge status={status || 'not_configured'} />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {isMock ? (
+            <Badge variant="info">
+              <FlaskConical className="me-1 h-3 w-3" aria-hidden="true" />
+              {t('integrations.testMockBadge')}
+            </Badge>
+          ) : null}
+          {!provider.connectable ? (
+            <Badge variant="warning">{t('integrations.preparedBadge')}</Badge>
+          ) : null}
+        </div>
+
+        {provider.connectable ? null : (
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.notAvailableHint')}</p>
+        )}
+
+        <dl className="space-y-1 text-sm">
+          <div className="flex justify-between gap-2">
+            <dt className="text-slate-500 dark:text-slate-400">{t('integrations.lastSync')}</dt>
+            <dd className="font-medium text-slate-700 dark:text-slate-200">
+              {integration?.lastSyncAt ? formatDateTime(integration.lastSyncAt, { locale }) : t('integrations.neverSynced')}
+            </dd>
+          </div>
+          {integration?.lastError ? (
+            <div className="flex justify-between gap-2">
+              <dt className="text-slate-500 dark:text-slate-400">{t('integrations.lastError')}</dt>
+              <dd className="max-w-64 truncate text-red-600 dark:text-red-400" title={integration.lastError}>
+                {integration.lastError}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+
+        {healthResult ? (
+          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {healthResult.status === 'error' ? t('integrations.healthFailed') : t('integrations.healthOk')}
+            {healthResult.detail ? ` — ${healthResult.detail}` : ''}
+          </p>
+        ) : null}
+        {healthError ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+            {healthError}
+          </p>
+        ) : null}
+        {syncResult ? (
+          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {t('integrations.syncStarted', { job: syncResult.name || syncResult.id || '' })}
+          </p>
+        ) : null}
+        {syncError ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+            {syncError}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2">
+          {provider.connectable && canManage && !isConnected ? (
+            <Button size="sm" onClick={onConnect}>{t('integrations.connect')}</Button>
+          ) : null}
+          {provider.connectable && canManage && isConnected ? (
+            <Button size="sm" variant="outline" onClick={onDisconnect}>
+              <Unplug className="me-1 h-4 w-4" aria-hidden="true" />
+              {t('integrations.disconnect')}
+            </Button>
+          ) : null}
+          {provider.connectable && isConnected ? (
+            <Button size="sm" variant="outline" disabled={healthCheck.isPending} onClick={() => healthCheck.mutate()}>
+              <RefreshCw className="me-1 h-4 w-4" aria-hidden="true" />
+              {healthCheck.isPending ? t('integrations.checkingHealth') : t('integrations.healthCheck')}
+            </Button>
+          ) : null}
+          {provider.connectable && canManage && isConnected ? (
+            <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+              <RefreshCw className="me-1 h-4 w-4" aria-hidden="true" />
+              {sync.isPending ? t('integrations.syncing') : t('integrations.sync')}
+            </Button>
+          ) : null}
+          {provider.connectable ? (
+            <Button size="sm" variant="outline" onClick={onToggleLogs} aria-expanded={logsOpen}>
+              <ScrollText className="me-1 h-4 w-4" aria-hidden="true" />
+              {logsOpen ? t('integrations.hideLogs') : t('integrations.viewLogs')}
+            </Button>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function LogsPanel({ provider, onClose }) {
+  const { t, locale } = useLanguage()
+  const [page, setPage] = useState(1)
+
+  const logsQuery = useQuery({
+    queryKey: ['integration-logs', provider.provider, page],
+    queryFn: () => integrationService.listLogs(provider.provider, { page, limit: 20 }),
+    retry: false,
+    staleTime: 30 * 1000,
+  })
+  const logs = logList(logsQuery.data?.data)
+  const meta = logsQuery.data?.meta
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>{t('integrations.logsTitle', { provider: t(`integrations.providers.${provider.key}.name`) })}</CardTitle>
+            <CardDescription>{t('integrations.logsHint')}</CardDescription>
+          </div>
+          <Button size="sm" variant="outline" onClick={onClose}>{t('common.close')}</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {logsQuery.isPending ? (
+          <div className="p-4"><Spinner label={t('common.loading')} /></div>
+        ) : logsQuery.isError ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title={t('integrations.loadErrorTitle')}
+            description={apiErrorMessage(logsQuery.error, t('errors.serverError'))}
+            action={<Button onClick={() => logsQuery.refetch()}>{t('common.retry')}</Button>}
+          />
+        ) : logs.length === 0 ? (
+          <EmptyState icon={ScrollText} title={t('integrations.noLogs')} description={t('integrations.noLogsHint')} />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-start text-slate-500 dark:border-ink-700 dark:text-slate-400">
+                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logTime')}</th>
+                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logEvent')}</th>
+                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logStatus')}</th>
+                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logMessage')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((log, i) => (
+                    <tr key={log.id || `${log.createdAt || ''}-${i}`} className="border-b border-slate-100 dark:border-ink-800">
+                      <td className="whitespace-nowrap px-4 py-2 text-slate-500 dark:text-slate-400">
+                        {log.createdAt ? formatDateTime(log.createdAt, { locale }) : '—'}
+                      </td>
+                      <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-200">
+                        {log.event || log.type || log.action || '—'}
+                      </td>
+                      <td className="px-4 py-2">
+                        {log.status || log.level ? <Badge variant={String(log.status || log.level).toLowerCase() === 'error' || String(log.status || log.level).toLowerCase() === 'failed' ? 'danger' : 'default'}>{log.status || log.level}</Badge> : '—'}
+                      </td>
+                      <td className="max-w-md px-4 py-2 text-slate-600 dark:text-slate-300">
+                        {log.message || log.detail || log.error || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination meta={meta} onPageChange={setPage} t={t} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function JobsPanel() {
+  const { t, locale } = useLanguage()
+  const [page, setPage] = useState(1)
+  const [status, setStatus] = useState('all')
+
+  const jobsQuery = useQuery({
+    queryKey: ['jobs', page, status],
+    queryFn: () =>
+      jobService.list({ page, limit: 10, status: status === 'all' ? undefined : status }),
+    retry: false,
+    staleTime: 15 * 1000,
+  })
+  const jobs = jobsQuery.data?.data?.jobs ?? []
+  const meta = jobsQuery.data?.meta
+  const driver = jobsQuery.data?.data?.driver
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>{t('integrations.jobsTitle')}</CardTitle>
+            <CardDescription>
+              {t('integrations.jobsHint')}
+              {driver ? ` · ${driver}` : ''}
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} aria-label={t('integrations.jobStatus')}>
+              <option value="all">{t('common.all')}</option>
+              {['pending', 'running', 'completed', 'failed', 'dead'].map((s) => {
+                const key = `integrations.jobs.statuses.${s}`
+                const label = t(key)
+                return <option key={s} value={s}>{label === key ? s : label}</option>
+              })}
+            </Select>
+            <Button size="sm" variant="outline" onClick={() => jobsQuery.refetch()}>
+              <RefreshCw className="me-1 h-4 w-4" aria-hidden="true" />
+              {t('common.retry')}
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {jobsQuery.isPending ? (
+          <div className="p-4"><Spinner label={t('common.loading')} /></div>
+        ) : jobsQuery.isError ? (
+          <EmptyState
+            icon={AlertTriangle}
+            title={t('integrations.loadErrorTitle')}
+            description={apiErrorMessage(jobsQuery.error, t('errors.serverError'))}
+            action={<Button onClick={() => jobsQuery.refetch()}>{t('common.retry')}</Button>}
+          />
+        ) : jobs.length === 0 ? (
+          <EmptyState icon={ScrollText} title={t('integrations.jobsEmpty')} description={t('integrations.jobsEmptyHint')} />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('integrations.jobName')}</TableHead>
+                    <TableHead>{t('integrations.jobStatus')}</TableHead>
+                    <TableHead>{t('integrations.jobAttempts')}</TableHead>
+                    <TableHead>{t('integrations.jobError')}</TableHead>
+                    <TableHead>{t('integrations.jobCreated')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {jobs.map((job) => {
+                    const key = `integrations.jobs.statuses.${job.status}`
+                    const label = t(key)
+                    const variant =
+                      job.status === 'completed'
+                        ? 'success'
+                        : job.status === 'failed' || job.status === 'dead'
+                          ? 'danger'
+                          : job.status === 'running'
+                            ? 'info'
+                            : 'default'
+                    return (
+                      <TableRow key={job.id}>
+                        <TableCell className="font-medium">{job.name}</TableCell>
+                        <TableCell><Badge variant={variant}>{label === key ? job.status : label}</Badge></TableCell>
+                        <TableCell>{job.attempts ?? 0} / {job.maxAttempts ?? 3}</TableCell>
+                        <TableCell className="max-w-xs truncate text-red-600 dark:text-red-400" title={job.lastError || ''}>
+                          {job.lastError || '—'}
+                        </TableCell>
+                        <TableCell>{job.createdAt ? formatDateTime(job.createdAt, { locale }) : '—'}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+            <Pagination meta={meta} onPageChange={setPage} t={t} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export function Integrations() {
+  const { currentWorkspaceId, role } = useWorkspace()
+  const { t } = useLanguage()
+  const [connectProvider, setConnectProvider] = useState(null)
+  const [disconnectProvider, setDisconnectProvider] = useState(null)
+  const [logsProvider, setLogsProvider] = useState(null)
+
+  // Integrations list is Manager+ (§12.2); connect/disconnect is
+  // Owner/Admin. The backend re-checks every call.
+  const canView = isAtLeast(role, 'manager')
+  const canManage = isAtLeast(role, 'admin')
+
+  const listQuery = useQuery({
+    queryKey: ['integrations', currentWorkspaceId],
+    queryFn: () => integrationService.list(),
+    enabled: Boolean(currentWorkspaceId) && canView,
+    retry: false,
+    staleTime: 30 * 1000,
+  })
+  const integrations = integrationList(listQuery.data?.data)
+  const byProvider = useMemo(() => {
+    const map = {}
+    for (const item of integrations) {
+      if (!item?.provider) continue
+      // The backend stores one carrier integration (provider 'carrier',
+      // carrierCode in config); the catalogue key is 'carrier:<code>'.
+      const key =
+        item.provider === 'carrier'
+          ? `carrier:${item.config?.carrierCode || 'mock'}`
+          : item.provider
+      map[key] = item
+    }
+    return map
+  }, [integrations])
+
+  // A 404 here means the route is missing, not "no integrations".
+  const backendPending = listQuery.isError && listQuery.error?.status === 404
+
+  if (!canView) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="page-title">{t('integrations.title')}</h1>
+          <p className="page-subtitle">{t('integrations.subtitle')}</p>
+        </div>
+        <Card>
+          <CardContent>
+            <EmptyState icon={PlugZap} title={t('finance.forbiddenTitle')} description={t('finance.forbiddenHint')} />
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="page-title">{t('integrations.title')}</h1>
+        <p className="page-subtitle">{t('integrations.subtitle')}</p>
+      </div>
+
+      {listQuery.isPending ? (
+        <Card><CardContent><Spinner label={t('common.loading')} /></CardContent></Card>
+      ) : backendPending ? (
+        <Card>
+          <CardContent>
+            <EmptyState
+              icon={PlugZap}
+              title={t('integrations.backendPendingTitle')}
+              description={t('integrations.backendPendingHint')}
+              action={<Button onClick={() => listQuery.refetch()}>{t('common.retry')}</Button>}
+            />
+          </CardContent>
+        </Card>
+      ) : listQuery.isError ? (
+        <Card>
+          <CardContent>
+            <EmptyState
+              icon={AlertTriangle}
+              title={t('integrations.loadErrorTitle')}
+              description={apiErrorMessage(listQuery.error, t('errors.serverError'))}
+              action={<Button onClick={() => listQuery.refetch()}>{t('common.retry')}</Button>}
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {PROVIDER_CATALOG.map((provider) => (
+              <ProviderCard
+                key={provider.provider}
+                provider={provider}
+                integration={byProvider[provider.provider]}
+                canManage={canManage}
+                onConnect={() => setConnectProvider(provider)}
+                onDisconnect={() => setDisconnectProvider(provider)}
+                logsOpen={logsProvider?.provider === provider.provider}
+                onToggleLogs={() =>
+                  setLogsProvider((current) => (current?.provider === provider.provider ? null : provider))
+                }
+              />
+            ))}
+          </div>
+          {logsProvider ? (
+            <LogsPanel provider={logsProvider} onClose={() => setLogsProvider(null)} />
+          ) : null}
+          <JobsPanel />
+        </>
+      )}
+
+      {connectProvider ? (
+        <ConnectModal
+          provider={connectProvider}
+          onClose={() => setConnectProvider(null)}
+          onConnected={() => setConnectProvider(null)}
+        />
+      ) : null}
+      {disconnectProvider ? (
+        <DisconnectModal
+          provider={disconnectProvider}
+          integration={byProvider[disconnectProvider.provider]}
+          onClose={() => setDisconnectProvider(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export default Integrations

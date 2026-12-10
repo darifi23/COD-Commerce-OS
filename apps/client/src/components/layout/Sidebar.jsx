@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { BarChart3, ChevronsLeft, LayoutDashboard, Package, Scale, Settings, ShoppingCart, User, Users, Wallet, X } from 'lucide-react'
+import { BarChart3, ChevronsLeft, LayoutDashboard, Package, PlugZap, Scale, Settings, ShoppingCart, Truck, User, Users, Wallet, X } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { isAtLeast } from '../../lib/permissions'
@@ -16,6 +16,8 @@ const NAV_ITEMS = [
   { to: '/finance', key: 'nav.finance', icon: Wallet, minRole: 'manager' },
   { to: '/reconciliation', key: 'nav.reconciliation', icon: Scale, minRole: 'manager' },
   { to: '/analytics', key: 'nav.analytics', icon: BarChart3, minRole: 'manager' },
+  { to: '/integrations', key: 'nav.integrations', icon: PlugZap, minRole: 'manager' },
+  { to: '/shipping', key: 'nav.shipping', icon: Truck },
   { to: '/team', key: 'nav.team', icon: Users },
   { to: '/settings', key: 'nav.settings', icon: Settings },
 ]

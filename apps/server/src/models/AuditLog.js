@@ -55,6 +55,19 @@ const AUDIT_ACTIONS = [
   'finance.payout_updated',
   'finance.order_returned',
   'finance.ledger_exported',
+  // Phase 4 actions (integrations, WhatsApp, shipments, webhooks).
+  'integration.created',
+  'integration.updated',
+  'integration.connected',
+  'integration.disconnected',
+  'integration.health_check_failed',
+  'integration.sync_started',
+  'whatsapp.template_created',
+  'whatsapp.message_sent',
+  'whatsapp.message_failed',
+  'shipment.created',
+  'shipment.cancelled',
+  'shipment.synced',
 ];
 
 const auditLogSchema = new Schema(

@@ -120,7 +120,16 @@ orderSchema.index(
 );
 orderSchema.index(
   { workspaceId: 1, externalOrderId: 1 },
-  { unique: true, sparse: true, name: 'orders_workspace_external_unique_sparse' },
+  // Partial (not sparse): a sparse unique index treats an explicit null
+  // as a value, so a second order without an externalOrderId in the same
+  // workspace fails with 11000 (QA 2026-12-10: reconciliation test flaked
+  // on exactly this). The partial filter only indexes real string ids,
+  // so duplicate externalOrderIds are still rejected.
+  {
+    unique: true,
+    partialFilterExpression: { externalOrderId: { $type: 'string' } },
+    name: 'orders_workspace_external_unique_partial',
+  },
 );
 orderSchema.index(
   { workspaceId: 1, duplicateKey: 1, createdAt: -1 },

@@ -556,14 +556,14 @@ Base: `/api/v1/shipments`, `/api/v1/carriers`.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/carriers` | FINANCE_READ | — | `{ carriers: [{ id, name, carrierId, carrierName, source, orderCount, payoutCount }] }` | **Implemented in Phase 3 (see §11):** distinct carriers seen in payouts/orders — there is no Carrier model, no adapter/status fields, and no `GET /carriers/:id`, `POST` or `PATCH` yet (those need the Phase 4 carrier adapter). |
-| GET | `/carriers/:id` | — | — | — | **Not implemented in Phase 3** (no Carrier model). |
-| POST | `/carriers` | — | — | — | **Not implemented in Phase 3** (needs the Phase 4 carrier adapter). |
-| PATCH | `/carriers/:id` | — | — | — | **Not implemented in Phase 3.** |
-| POST | `/shipments` | Operator+ | `{ orderId, carrierId }` | `{ shipment, order }` (`201`) | Creates the shipment via the carrier adapter; moves order `ready_to_ship → shipped` in the same operation; writes an OrderEvent. If the carrier call fails, no shipment and no status change (`502 PROVIDER_ERROR`). |
-| GET | `/shipments` | Member | `?page&limit&status&carrierId&startDate&endDate` | `{ shipments: [...] }` | |
-| GET | `/shipments/:id` | Member | — | `{ shipment, events: [...] }` | |
-| GET | `/shipments/track/:trackingNumber` | Public (link token) | `?token=` | `{ shipment, events }` | Shareable customer tracking link; token-scoped, no auth, no other order data exposed. |
+| GET | `/carriers` | FINANCE_READ | — | `{ carriers: [{ id, name, carrierId, carrierName, code, adapter, status, source, orderCount, payoutCount }] }` | **Phase 3 + Phase 4:** merges Carrier config rows (source `carrier`) with the Phase 3 payout/order-derived carriers (sources `payout` / `order`). A carrier known only by name has `carrierId: null` and `id: 'name:<name>'`. The labelled Mock Carrier appears once a mock Carrier row exists; an empty workspace returns `[]`. |
+| GET | `/carriers/:id` | FINANCE_READ | — | `{ carrier }` | **Phase 4:** the Carrier model exists now (the Phase 3 "no Carrier model" note is superseded). |
+| POST | `/carriers` | Owner, Admin | `{ name, code, status?, config?, settlementDelayDays?, codFeeMinor?, returnFeeMinor?, integrationId? }` | `{ carrier }` (`201`) | **Phase 4.** `code` is lowercase (`mock` for the test carrier). |
+| PATCH | `/carriers/:id` | Owner, Admin | `{ name?, status?, config?, settlementDelayDays?, codFeeMinor?, returnFeeMinor? }` | `{ carrier }` | **Phase 4.** |
+| POST | `/shipments` | Operator+ | `{ orderId, carrierId? }` | `{ shipment, order }` (`201`) | Creates the shipment via the carrier adapter; moves order `ready_to_ship → shipped` in the same operation; writes an OrderEvent. `carrierId` is optional — with no carrier the server uses the mock carrier (auto-created). If the carrier call fails, no shipment and no status change (`502 PROVIDER_ERROR`). |
+| GET | `/shipments` | Member | `?page&limit&status&carrierId&startDate&endDate&search` | `{ shipments: [...] }` | `search` matches tracking / shipment / order number server-side; `startDate`/`endDate` filter `createdAt` (end day inclusive). |
+| GET | `/shipments/:id` | Member | — | `{ shipment, events: [...] }` | `events` is the shipment's tracking timeline from its OrderEvents (`shipment_created` / `shipment_updated`). |
+| GET | `/shipments/track/:trackingNumber` | Member | — | `{ shipment, events }` | **Implemented as an authenticated, workspace-scoped Member route** — the public link-token variant in the draft is not built (§16). |
 | POST | `/shipments/:id/cancel` | Manager+ | `{ reason }` | `{ shipment, order }` | Cancels via the carrier adapter; order returns to `ready_to_ship` only if the carrier confirms cancellation. |
 | POST | `/shipments/:id/sync` | Operator+ | — | `{ shipment }` | Pulls the latest tracking state from the carrier adapter (manual refresh). |
 
@@ -573,7 +573,7 @@ Base: `/api/v1/shipments`, `/api/v1/carriers`.
 { "id": "shp_01…", "orderId": "ord_01…", "orderNumber": "CCO-000123",
   "carrierId": "car_01…", "carrierName": "Mock Carrier",
   "trackingNumber": "MOCK-000123", "status": "in_transit",
-  "codAmount": 24900, "currency": "MAD", "labelUrl": null,
+  "codAmountMinor": 24900, "currency": "MAD", "labelUrl": null,
   "events": [ { "status": "picked_up", "label": "Picked up", "at": "2026-12-09T12:00:00.000Z" } ],
   "createdAt": "2026-12-09T11:00:00.000Z" }
 ```
@@ -824,16 +824,59 @@ provider-specific `config` shape and the exact capabilities are defined
 per adapter in `docs/SYSTEM_ARCHITECTURE.md` (Phase 1) once the provider
 is chosen. No endpoint here claims a live provider connection until a
 health check has succeeded against the real provider (or the labelled
-mock).
+mock). Setup, the webhook contract and the adapter authoring guide
+live in `docs/INTEGRATION_SETUP.md`.
+
+**Status enum (implemented, §16):** `not_connected /
+pending_verification / connected / error` — the Phase 0 draft's
+`not_configured / mock / connected / error` is superseded. A mock
+integration is labelled by its `adapter: "mock"` field, not by status.
+An integration is `connected` only after a health check passes.
+
+**Provider keys:** `whatsapp`, `carrier:<code>` (e.g. `carrier:mock`),
+`youcan`, `shopify`, `meta_capi`, `email`. One integration row per
+workspace + provider (unique index); `carrier:<code>` resolves to the
+workspace's single carrier integration and stores the code in
+`config.carrierCode`.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/integrations` | Manager+ | — | `{ integrations: [{ id, provider, status, adapter, lastSyncAt, lastError, health }] }` | `provider` ∈ `whatsapp, carrier:<code>, youcan, shopify, meta_capi, email`. `status` ∈ `not_configured, mock, connected, error`. `adapter: "mock"` is always labelled. |
-| POST | `/integrations/:provider/connect` | Owner, Admin | `{ config }` (**adapter-defined**, secrets encrypted at rest) | `{ integration, health }` | Runs a health check; on failure returns `502 PROVIDER_ERROR` and stores `lastError` — the integration is *not* marked connected. |
-| POST | `/integrations/:provider/disconnect` | Owner, Admin | — | `{ integration }` | Credentials are deleted, not just hidden. Logged. |
-| GET | `/integrations/:provider/health` | Manager+ | — | `{ status, lastSyncAt, lastError, detail }` | Honest health: a failed check returns `status: "error"` with the safe error, never a cached "connected". |
-| POST | `/integrations/:provider/sync` | Manager+ | `{ kind? }` | `{ job }` (`202`) | Starts a background sync job (orders, tracking, payouts — provider-dependent). |
-| GET | `/integrations/:provider/logs` | Manager+ | `?page&limit` | `{ logs: [...] }` | Per-provider request/response log (no secrets, no full message bodies with customer PII beyond what the merchant needs). |
+| GET | `/integrations` | Manager+ | — | `{ integrations: [{ id, provider, status, adapter, config, lastSyncAt, lastHealthCheckAt, lastError }] }` | Credentials are never returned. `adapter: "mock"` is always labelled. |
+| POST | `/integrations` | Owner, Admin | `{ provider, name, adapter?, config?, credentials?, externalAccountId?, scopes? }` | `{ integration }` (`201`) | Creates in `pending_verification`; credentials encrypted at rest. `provider` ∈ `whatsapp, carrier, youcan, shopify, meta_capi, email, other`. |
+| GET | `/integrations/:id` | Manager+ | — | `{ integration }` | |
+| PATCH | `/integrations/:id` | Owner, Admin | `{ name?, adapter?, config?, credentials?, externalAccountId? }` | `{ integration }` | Replacing credentials resets status to `pending_verification`. |
+| POST | `/integrations/:id/health-check` | Owner, Admin | — | `{ integration, health: { status, detail, error } }` | Runs the adapter health check now; `connected` only on pass. |
+| POST | `/integrations/:id/disconnect` | Owner, Admin | — | `{ integration }` | Credentials are deleted, not just hidden. Status → `not_connected`. |
+| POST | `/integrations/:provider/connect` | Owner, Admin | `{ config }` (**adapter-defined**, secrets encrypted at rest) | `{ integration, health }` | Upserts the provider's integration, then runs a health check; on failure returns `502 PROVIDER_ERROR` and stores `lastError` — the integration is *not* marked connected. `youcan` / `shopify` / `meta_capi` / `email` → `501 NOT_IMPLEMENTED` (interfaces/stub only, Phase 4). |
+| POST | `/integrations/:provider/disconnect` | Owner, Admin | — | `{ integration }` | As `:id/disconnect`, addressed by provider key. |
+| GET | `/integrations/:provider/health` | Manager+ | — | `{ status, lastSyncAt, lastError, detail }` | Honest health: the stored last-check result, never a cached "connected". A missing integration reports `status: "not_connected"`. |
+| POST | `/integrations/:provider/sync` | Owner, Admin | `{ kind? }` | `{ job }` (`202`) | Requires a connected integration (otherwise `422`); enqueues an `integration.sync` job. Carrier sync refreshes every open shipment's tracking; WhatsApp sync counts local templates (the mock has no provider-side state to pull). |
+| GET | `/integrations/:provider/logs` | Manager+ | `?page&limit` | `{ logs: [{ id, event, status, message, actorName, createdAt }], meta }` | Audit-derived per-provider log (integration lifecycle, WhatsApp sends/templates, carrier shipment events). No secrets, no full message bodies. |
+
+**Connect `config` fields by provider** (secret fields are encrypted at
+rest; the rest is non-secret config):
+
+| Provider | `config` fields | Notes |
+|---|---|---|
+| `whatsapp` | `accessToken` (secret), `phoneNumberId`, `businessAccountId`, `appSecret` (secret, webhook verification) | Mock adapter by default; `meta_cloud` is selected only via the id-keyed create/update `adapter` field and has never been exercised against Meta (blocker). |
+| `carrier:mock` | — (no credentials) | Connecting just runs the mock health check. |
+| `youcan` | `apiKey` (secret), `storeUrl` | Connect returns `501` — the adapter is an interface only. |
+| `shopify` | `shopDomain`, `accessToken` (secret) | Connect returns `501` — the adapter is an interface only. |
+| `meta_capi` | — | Connect returns `501` — prepared only. |
+
+**Jobs observability** — base `/api/v1/jobs` (Owner/Admin/Manager,
+`JOB_READ`):
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/jobs` | Owner, Admin, Manager | `?page&limit&status&name` | `{ jobs: [{ id, name, status, attempts, maxAttempts, nextRunAt, lastError, result, idempotencyKey, driver, startedAt, completedAt, deadAt }], meta, driver }` | `status` ∈ `pending, running, completed, failed, dead`. `driver` is `in_process` (default) or `bullmq`. |
+| GET | `/jobs/:id` | Owner, Admin, Manager | — | `{ job }` | Workspace-scoped; another workspace's job is `404`. |
+
+Job names in Phase 4: `whatsapp.send`, `carrier.sync`,
+`integration.sync`. Retry policy: max 3 attempts, exponential
+backoff, then `dead` (dead-letter, stays listable). There is NO
+`POST /jobs/:id/retry` in Phase 4 — a failed send is re-run by
+sending again, not by reviving the dead job.
 
 **WhatsApp (provider `whatsapp`) — adapter-defined endpoints:**
 
@@ -841,7 +884,7 @@ mock).
 |---|---|---|---|---|---|
 | GET | `/integrations/whatsapp/templates` | Manager+ | — | `{ templates: [{ name, language, status, category }] }` | Templates are provider-approved; the list comes from the provider (or the mock's documented set). |
 | POST | `/integrations/whatsapp/templates` | Manager+ | `{ name, language, category, body, variables? }` | `{ template }` (`201`) | Submits a template for approval; status `pending` until the provider approves. |
-| POST | `/integrations/whatsapp/send` | Operator+ | `{ customerId \| phone, template, language, params: [] }` | `{ message }` (`202`) | Checks consent first: `optedOut` → `422` with `code: "CONSENT_REQUIRED"` and no send. Queued as a background job. |
+| POST | `/integrations/whatsapp/send` | Operator+ | `{ customerId \| phone, template, language, params: [] }` | `{ message, jobId }` (`202`) | Checks consent first: `optedOut` → `422` with `code: "CONSENT_REQUIRED"` and no send. Requires a `connected` WhatsApp integration (otherwise `422`). Queued as a background job (`whatsapp.send`); the message keeps its `customerId`/`orderId` so a failed send never loses its order context. |
 | GET | `/integrations/whatsapp/messages` | Manager+ | `?page&limit&customerId&status` | `{ messages: [{ id, customerId, template, status, cost?, sentAt }] }` | `status` ∈ `queued, sent, delivered, read, failed`. `cost` only when the provider reports it (PRD §12.3). |
 
 ### 12.3 Webhooks (inbound)
@@ -864,6 +907,13 @@ the provider's signature, verified before any processing. Rate-limited
 - A webhook that fails signature verification is never retried internally
   and never processed; the rejection is logged with provider + timestamp,
   without the payload's secrets.
+- **No-secret fallback (dev only):** if no webhook secret is configured
+  anywhere — no `WHATSAPP_APP_SECRET` / `CARRIER_WEBHOOK_SECRET` env var
+  and no stored app secret — the webhook is accepted WITHOUT verification
+  and a warning is logged. This exists so the mock adapters work in
+  development with no setup. In production a secret MUST be configured:
+  without one, anyone can forge deliveries. The forged-signature tests
+  (Phase 4) only pass with a secret configured.
 - Processing failures (e.g. DB unavailable) return `500` so the provider
   retries; successful-but-duplicate deliveries return `200`.
 
@@ -1014,3 +1064,130 @@ this section is the summary of why they changed.
 - **Test infra.** Tests run against `mongodb-memory-server` with one
   database per Vitest worker under `apps/server/.test-dbs/` (created and
   removed per run); no test touches Atlas or a shared database.
+
+---
+
+## 16. Phase 4 implementation notes (2026-12-10)
+
+What Phase 4 actually built (backend only; no frontend in this phase).
+The schema stays normative; these are recorded deviations, not silent edits.
+
+- **New endpoints (all under `/api/v1`, standard envelope, Zod-validated,
+  workspace-scoped, roles enforced):**
+  - Integrations: `GET /integrations`, `POST /integrations`,
+    `GET/PATCH /integrations/:id`, `POST /integrations/:id/health-check`,
+    `POST /integrations/:id/disconnect`.
+  - WhatsApp: `GET/POST /integrations/whatsapp/templates`,
+    `POST /integrations/whatsapp/send` (202, queued as a job),
+    `GET /integrations/whatsapp/messages`.
+  - Shipments: `POST /shipments`, `GET /shipments`, `GET /shipments/:id`,
+    `GET /shipments/track/:trackingNumber` (auth-required, workspace-scoped —
+    the public link-token variant from §9.1 is not built),
+    `POST /shipments/:id/cancel` (Manager+), `POST /shipments/:id/sync`.
+  - Carriers: `POST /carriers`, `GET /carriers/:id`, `PATCH /carriers/:id`
+    (Owner/Admin for writes); `GET /carriers` now merges Carrier config
+    rows + the Phase 3 payout/order-derived carriers; the labelled Mock
+    Carrier appears once a mock Carrier row exists (an empty workspace
+    still returns `[]`, per the Phase 3 contract).
+  - Jobs: `GET /jobs`, `GET /jobs/:id` (Owner/Admin/Manager).
+  - Webhooks (public, signature-verified): `GET/POST /webhooks/whatsapp`,
+    `POST /webhooks/carriers/:provider` (only `mock` is accepted in
+    Phase 4; any other provider → 401).
+- **Integration status enum is `not_connected / pending_verification /
+  connected / error`** (Phase 4 brief), not the Phase 0 draft's
+  `connected/disconnected/error/pending` (§12.2's `not_configured/mock/
+  connected/error` is likewise superseded). An integration is `connected`
+  only after its health check passes.
+- **Credentials:** AES-256-GCM, key from `INTEGRATION_ENCRYPTION_KEY`
+  (or the Phase 0 alias `SECRETS_ENCRYPTION_KEY`); ciphertext is
+  `select: false` and never serialised. The encryption key is optional
+  in test (an ephemeral process key is used if unset) and required in
+  production before any credential can be saved.
+- **WhatsApp:** docs verified 2026-12-10 via web search — send is
+  `POST https://graph.facebook.com/v27.0/<PHONE_NUMBER_ID>/messages`
+  (Graph API v27.0, latest per Meta's changelog of 4 Nov 2026), template
+  body `{ messaging_product, to, type: 'template', template: { name,
+  language: { code }, components } }`; webhook signature is
+  `X-Hub-Signature-256` (HMAC-SHA256 over the raw body, app secret) and
+  the GET handshake echoes `hub.challenge` for a matching
+  `hub.verify_token`. The mock adapter is the default (simulated cost
+  50 centimes per template); the real `meta_cloud` adapter is implemented
+  against those docs but has NEVER been exercised against Meta — no
+  WhatsApp Business app, phone number, or token exists yet (blocker).
+  Consent is checked before enqueue AND again by the job handler;
+  a send without `granted` consent → `422 CONSENT_REQUIRED`.
+- **First carrier:** mock only. Deterministic tracking
+  `MOCK-<orderNumber>`, flat mock shipping cost 2500 centimes, webhook
+  payload `{ eventId, trackingNumber, status, occurredAt?,
+  codAmountMinor? }`. No live carrier was added: a search on 2026-12-10
+  found no verifiable public sandbox/docs for Amana (Barid Al-Maghrib).
+  Carrier choice remains an explicit blocker.
+- **Jobs:** in-process queue is the default (JobRecord rows in MongoDB,
+  exponential backoff, max 3 attempts, dead-letter status `dead`);
+  BullMQ + Redis only when `QUEUE_DRIVER=bullmq` AND `REDIS_URL` are set
+  (`bullmq` + `ioredis` added to `apps/server/package.json`).
+- **Webhooks:** raw body preserved via the `express.json` `verify`
+  callback; HMAC verified before parsing. Duplicate delivery →
+  `200 { duplicate: true }`, no second OrderEvent/status change
+  (WebhookEvent unique index on provider + workspace + eventId).
+  A carrier delivery moves the order to `delivered`
+  (`paymentStatus: 'collected'`) — it NEVER settles money; only an
+  explicit CarrierPayout does. Unknown tracking → `200 processed: false`.
+- **Documented deviation — shipment cancellation:** the lifecycle map has
+  no `shipped/in_transit → ready_to_ship` transition, so cancelling a
+  shipment restores the order to `ready_to_ship` with a direct status set
+  + a `shipment_updated` OrderEvent (a reversal, not a forward
+  transition). Carrier `cancelled` / `returned_to_sender` webhooks update
+  `shippingStatus` + event only, never `order.status` (returns go through
+  the Phase 5 Returns module).
+- **New shared error:** `ApiError.notImplemented()` (501 NOT_IMPLEMENTED)
+  added to `packages/shared/src/errors.js`; YouCan/Shopify adapters and
+  the Meta Conversions API stub all throw it — no fake connected states.
+- **New permissions:** `integrations:manage/read`, `shipments:manage/read`,
+  `jobs:read`, `whatsapp:send` (see `packages/shared/src/permissions.js`).
+
+### 16.1 QA reconciliation (2026-12-10)
+
+What the QA/DOCS pass changed after the parallel backend + frontend
+builds, and why. No live provider was involved; all verification used
+mongodb-memory-server.
+
+- **Provider-keyed routes added (the §12.2 contract the frontend was
+  built against):** `POST /integrations/:provider/connect`,
+  `POST /integrations/:provider/disconnect`, `GET
+  /integrations/:provider/health`, `POST /integrations/:provider/sync`,
+  `GET /integrations/:provider/logs` — alongside the id-keyed CRUD.
+  Connect upserts the provider's integration and runs the health check
+  (failure → `502 PROVIDER_ERROR`, never connected). Sync requires a
+  connected integration (`422` otherwise) and enqueues an
+  `integration.sync` job (`202 { job }`). Logs are audit-derived.
+  `POST /:provider/disconnect` falls through to the id-keyed route
+  when the key is a 24-hex ObjectId (same path shape).
+- **Jobs are a real API:** `GET /jobs`, `GET /jobs/:id` (documented in
+  §12.2 now) and wired into the Integrations page Jobs panel. No
+  `POST /jobs/:id/retry` in Phase 4.
+- **Shipments contract completed:** `GET /shipments/:id` and
+  `GET /shipments/track/:trackingNumber` return `{ shipment, events }`
+  (the timeline was missing); the list honours `?search` and
+  `?startDate&endDate` (both were silently ignored); `POST /shipments`
+  takes an optional `carrierId` (mock default). The frontend's
+  `codAmount` rendering bug is fixed (`codAmountMinor`); the carrier
+  filter and create form no longer send a `name:<name>` id.
+- **Sparse-unique index bug (real, pre-existing):** a sparse unique
+  index treats an explicit `null` as a value, so the second order
+  without an `externalOrderId` in a workspace failed with `11000` —
+  this flaked the Phase 3 reconciliation test in the QA baseline run
+  (196/197). Fixed by converting the six null-defaulted unique sparse
+  indexes to partial indexes (`{ field: { $type: 'string' } }`):
+  Order.externalOrderId, Expense/LedgerEntry/JobRecord.idempotencyKey,
+  Message.providerMessageId, Conversation.externalThreadId. Duplicate
+  real values are still rejected. Old index names end `_sparse`; new
+  ones end `_partial` — drop the old ones in any database that already
+  has them (no production database exists yet).
+- **Sync role:** §12.2's draft said Manager+ for sync; the implemented
+  gate is Owner/Admin (`integrations:manage`), matching the §6.3 matrix
+  ("Manage … integrations"). The doc table now says so.
+- **Webhook no-secret fallback documented (§12.3):** with no secret
+  configured anywhere, webhooks are accepted unverified (dev only).
+  Production MUST configure `WHATSAPP_APP_SECRET` /
+  `CARRIER_WEBHOOK_SECRET`.

@@ -53,6 +53,10 @@ export class ApiError extends Error {
     return new ApiError(422, message, code, details);
   }
 
+  static notImplemented(message, code = ERROR_CODES.NOT_IMPLEMENTED) {
+    return new ApiError(501, message, code);
+  }
+
   static rateLimited(message = 'Too many requests', code = ERROR_CODES.RATE_LIMITED) {
     return new ApiError(429, message, code);
   }

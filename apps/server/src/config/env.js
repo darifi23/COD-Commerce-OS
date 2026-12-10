@@ -34,7 +34,22 @@ const envSchema = z.object({
     .int()
     .min(1000)
     .default(15 * 60 * 1000),
+  RATE_LIMIT_WEBHOOK_MAX: z.coerce.number().int().min(1).default(600),
+  RATE_LIMIT_WEBHOOK_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(60 * 1000),
   LOG_LEVEL: z.string().default('info'),
+  // --- Phase 4: integrations, jobs, WhatsApp (all optional) ---
+  QUEUE_DRIVER: z.enum(['in_process', 'bullmq']).default('in_process'),
+  REDIS_URL: z.string().optional(),
+  INTEGRATION_ENCRYPTION_KEY: z.string().optional(),
+  SECRETS_ENCRYPTION_KEY: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_GRAPH_API_VERSION: z.string().default('v27.0'),
+  CARRIER_WEBHOOK_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

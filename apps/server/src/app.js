@@ -1,6 +1,8 @@
 // Express app factory — testable without listen().
-// Middleware order: helmet → CORS (allow-list) → cookies → JSON →
-// logging → rate limits → CSRF origin check → routes → 404 → error handler.
+// Middleware order: helmet → CORS (allow-list) → cookies → JSON (with
+// rawBody preserved for webhook signature verification) → logging →
+// webhooks (public, own limiter, BEFORE the general API limiter) →
+// rate limits → CSRF origin check → routes → 404 → error handler.
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -8,7 +10,7 @@ import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { corsOptions } from './config/cors.js';
-import { apiLimiter } from './middleware/rateLimit.js';
+import { apiLimiter, webhookLimiter } from './middleware/rateLimit.js';
 import { csrfOriginCheck } from './middleware/csrfOriginCheck.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requireAuth } from './middleware/auth.js';
@@ -25,6 +27,10 @@ import dashboardRoutes from './routes/v1/dashboard.js';
 import analyticsRoutes from './routes/v1/analytics.js';
 import carriersRoutes from './routes/v1/carriers.js';
 import auditLogsRoutes from './routes/v1/auditLogs.js';
+import integrationsRoutes from './routes/v1/integrations.js';
+import shipmentsRoutes from './routes/v1/shipments.js';
+import jobsRoutes from './routes/v1/jobs.js';
+import webhooksRoutes from './routes/v1/webhooks.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import mongoose from 'mongoose';
 
@@ -34,9 +40,24 @@ export function createApp() {
   app.use(helmet());
   app.use(cors(corsOptions()));
   app.use(cookieParser());
-  app.use(express.json({ limit: '1mb' }));
+  // `verify` stashes the RAW request body on req.rawBody BEFORE JSON
+  // parsing — webhook signature verification (HMAC over the exact bytes
+  // Meta/the carrier sent) depends on it; re-encoding req.body would
+  // change whitespace/escaping and break the hash.
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: true }));
   if (env.NODE_ENV !== 'test') app.use(morgan('dev'));
+  // Webhooks are public (signature-verified, not cookie-authenticated)
+  // and get their own higher-burst limiter; they mount BEFORE the
+  // general /api/v1 limiter so provider retries are not throttled by it.
+  app.use('/api/v1/webhooks', webhookLimiter, webhooksRoutes);
   app.use('/api/v1', apiLimiter);
   app.use('/api/v1', csrfOriginCheck);
 
@@ -71,6 +92,9 @@ export function createApp() {
   app.use('/api/v1/analytics', analyticsRoutes);
   app.use('/api/v1/carriers', carriersRoutes);
   app.use('/api/v1/audit-logs', auditLogsRoutes);
+  app.use('/api/v1/integrations', integrationsRoutes);
+  app.use('/api/v1/shipments', shipmentsRoutes);
+  app.use('/api/v1/jobs', jobsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

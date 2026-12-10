@@ -48,9 +48,15 @@ const ledgerEntrySchema = new Schema(
   { timestamps: true },
 );
 
+// Partial (not sparse) — see Order.js: a sparse unique index rejects a
+// second explicit null, and idempotencyKey defaults to null.
 ledgerEntrySchema.index(
   { workspaceId: 1, idempotencyKey: 1 },
-  { unique: true, sparse: true, name: 'ledger_workspace_idem_unique_sparse' },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    name: 'ledger_workspace_idem_unique_partial',
+  },
 );
 ledgerEntrySchema.index({ workspaceId: 1, date: -1 }, { name: 'ledger_workspace_date' });
 ledgerEntrySchema.index({ workspaceId: 1, orderId: 1, type: 1 }, { name: 'ledger_workspace_order_type' });

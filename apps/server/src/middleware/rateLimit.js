@@ -36,4 +36,15 @@ export const authLimiter = rateLimit({
   },
 });
 
-export default { apiLimiter, authLimiter };
+// Webhooks: higher burst than the general API (providers retry on
+// non-2xx, so a tight limit would cause a retry storm). Signature
+// verification, not the limiter, is the security control here.
+export const webhookLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WEBHOOK_WINDOW_MS,
+  max: env.RATE_LIMIT_WEBHOOK_MAX,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: rateLimitBody(),
+});
+
+export default { apiLimiter, authLimiter, webhookLimiter };

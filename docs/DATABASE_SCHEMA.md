@@ -949,15 +949,17 @@ Meta, AI provider, email, billing). Credentials are encrypted, never plaintext.
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
-| `provider` | String, enum `['whatsapp','youcan','shopify','meta','openai','anthropic','email','stripe','other']` | required | |
+| `provider` | String, enum `['whatsapp','carrier','youcan','shopify','meta_capi','email','other']` | required | One row per workspace + provider (unique index). `carrier` rows carry the carrier code in `config.carrierCode`. |
 | `name` | String, trim, maxlength 120 | required | Display name, e.g. `WhatsApp — BaloBali` |
-| `status` | String, enum `['connected','disconnected','error','pending']` | required, default `'pending'` | `error` = last sync/webhook failed; surfaced in the UI with the last error |
-| `config` | Mixed (bounded, non-secret) | default `{}` | Template IDs, store URL, model name, webhook URL, scopes — anything that is **not** a secret |
-| `credentialsCiphertext` | String (`select: false`) | default `null` | AES-256-GCM ciphertext of the secret JSON (API key / token / app secret). Key from env `SECRETS_ENCRYPTION_KEY`. **Never returned by any API**; only the adapter layer decrypts it, in memory, per call |
+| `adapter` | String | default `'mock'` | Which adapter serves the integration: `'mock'` (labelled test adapter) or `'meta_cloud'` for real WhatsApp Cloud API. |
+| `status` | String, enum `['not_connected','pending_verification','connected','error']` | required, default `'pending_verification'` | Implemented enum (Phase 4 brief; the draft's `connected/disconnected/error/pending` is superseded — see Appendix F). `error` = last health check / sync failed; surfaced in the UI with the last error. |
+| `config` | Mixed (bounded, non-secret) | default `{}` | Template IDs, store URL, model name, webhook URL, scopes — anything that is **not** a secret. WhatsApp `phoneNumberId` lives here (also in credentials for validation). |
+| `credentialsCiphertext` | String (`select: false`) | default `null` | AES-256-GCM ciphertext of the secret JSON (API key / token / app secret). Key from env `INTEGRATION_ENCRYPTION_KEY` (preferred) or `SECRETS_ENCRYPTION_KEY` (alias). **Never returned by any API**; only the adapter layer decrypts it, in memory, per call |
 | `credentialsRef` | String | optional | Vault/key ID if a secret manager is used instead of the DB field |
 | `externalAccountId` | String | optional | Provider's account/store ID |
 | `scopes` | `[String]` | default `[]` | Granted OAuth scopes |
 | `lastSyncAt` | Date | default `null` | |
+| `lastHealthCheckAt` | Date | default `null` | Last health-check run (Phase 4 field, not in the draft). |
 | `lastError` | String, maxlength 2000 | default `null` | Last failure (no secrets in it — validated) |
 | `connectedBy` | ObjectId → `User` | optional | |
 
@@ -1313,3 +1315,61 @@ normative; these are recorded deviations, not silent edits.
   all succeed, 1 customer). The handler now also names the LAST key of
   a compound `keyPattern` (`phone`, not `workspaceId`) in the 409
   message, which previously misled every reader.
+
+---
+
+## Appendix F — Phase 4 implementation notes (2026-12-10)
+
+What Phase 4 actually built, where it differs from the draft above.
+
+- **Collections actually exercised in Phase 4:** Integrations, Carriers,
+  Shipments, Conversations, Messages, WhatsAppTemplates, WebhookEvents,
+  JobRecords — plus the Phase 1–3 collections.
+- **Integration status enum differs from §21.** The draft says
+  `['connected','disconnected','error','pending']`; the Phase 4 brief
+  fixes `['not_connected','pending_verification','connected','error']`
+  and that is what is implemented. `connected` requires a passed health
+  check. `credentialsCiphertext` is `select: false`; the key env var is
+  `INTEGRATION_ENCRYPTION_KEY` (preferred) or `SECRETS_ENCRYPTION_KEY`
+  (the §21 name, kept as an alias). `adapter` is a new field (`mock` by
+  default, `meta_cloud` for the real WhatsApp adapter).
+- **Customer WhatsApp consent already existed (§7).** `whatsappConsent` /
+  `consentedAt` / `consentSource` needed no schema change; Phase 4 only
+  enforces the gate (no send without `granted`, checked at enqueue and
+  at delivery).
+- **Messages carry `customerId` and `orderId` denormalised** (not in the
+  §15 draft) so a failed send never loses its order context; `type` and
+  `status` follow the draft enums.
+- **WebhookEvent is a new supporting collection** (not in the master
+  entity list): `{ provider, eventId, workspaceKey, workspaceId,
+  entityType, entityId, status, payload }`, unique on
+  `{ provider, workspaceKey, eventId }`. `workspaceKey` is the workspace
+  id as a string or `'global'` for events resolved before a workspace is
+  known — a plain `null` workspaceId cannot be part of a unique index.
+- **JobRecord is a new supporting collection:** `{ workspaceId, name,
+  payload, status: pending|running|completed|failed|dead, attempts,
+  maxAttempts, backoffMs, nextRunAt, lastError, result, idempotencyKey,
+  driver, startedAt, completedAt, deadAt }`, unique sparse on
+  `{ workspaceId, idempotencyKey }`.
+- **QA 2026-12-10 — sparse unique indexes replaced by partial
+  indexes.** A sparse unique index treats an explicit `null` as a value,
+  so a second row with a null key failed with `11000` (the Order
+  `externalOrderId` case flaked the Phase 3 reconciliation test).
+  All six null-defaulted unique sparse indexes are now partial
+  (`{ field: { $type: 'string' } }`, names ending `_partial`):
+  `orders_workspace_external_unique_partial`,
+  `expenses_workspace_idem_unique_partial`,
+  `ledger_workspace_idem_unique_partial`,
+  `messages_workspace_provider_msg_partial`,
+  `jobs_workspace_idem_partial`,
+  `conversations_workspace_channel_thread_partial`. Drop the old
+  `*_sparse` indexes in any database that already has them. The
+  JobRecord note above still says "unique sparse" — read it as the
+  partial index now.
+- **QA 2026-12-10 — new audit action** `integration.sync_started`
+  (written when a provider sync job is enqueued).
+- **Carrier `credentialsRef` holds an Integration _id** (string) when the
+  carrier's credentials live in an Integration row, per §12; the mock
+  carrier needs none.
+- **Shipment `orderNumber` / `carrierName` are NOT stored fields** — the
+  public serializer joins them from Order/Carrier at read time.

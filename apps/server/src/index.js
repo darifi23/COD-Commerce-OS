@@ -5,10 +5,18 @@
 import { env } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { createApp } from './app.js';
+import { activeDriver } from './jobs/queue.js';
 import logger from './utils/logger.js';
 
 async function start() {
   await connectDB();
+  // BullMQ worker (only when QUEUE_DRIVER=bullmq + REDIS_URL are set;
+  // the in-process queue needs no worker process).
+  if (activeDriver() === 'bullmq') {
+    const { startWorker } = await import('./jobs/bullmqQueue.js');
+    await startWorker();
+    logger.info('BullMQ worker started (QUEUE_DRIVER=bullmq)');
+  }
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     logger.info(`COD Commerce OS server listening on port ${env.PORT} (NODE_ENV=${env.NODE_ENV})`);

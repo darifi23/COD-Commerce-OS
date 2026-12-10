@@ -60,9 +60,15 @@ const expenseSchema = new Schema(
 expenseSchema.index({ workspaceId: 1, date: -1 }, { name: 'expenses_workspace_date' });
 expenseSchema.index({ workspaceId: 1, type: 1, date: -1 }, { name: 'expenses_workspace_type_date' });
 expenseSchema.index({ workspaceId: 1, orderId: 1 }, { name: 'expenses_workspace_order' });
+// Partial (not sparse) — see Order.js: a sparse unique index rejects a
+// second explicit null, and idempotencyKey defaults to null.
 expenseSchema.index(
   { workspaceId: 1, idempotencyKey: 1 },
-  { unique: true, sparse: true, name: 'expenses_workspace_idem_unique_sparse' },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    name: 'expenses_workspace_idem_unique_partial',
+  },
 );
 
 export default mongoose.model('Expense', expenseSchema);
