@@ -9,10 +9,21 @@
 > connector + curl: homepage 200, `<title>COD Commerce OS</title>`,
 > bundle asset loads). `VITE_API_URL` is unset, so the deployed client
 > falls back to the relative `/api/v1` path and every API call 404s
-> until a backend exists. No backend service exists anywhere: no
-> Railway service was created, no Atlas staging database was created,
-> no env vars were set in any dashboard, no secrets were generated.
-> The backend deploy is blocked on Waha-only steps (see §2, §4, §6 and
+> until a backend exists. **Backend deploy fix (2026-12-10, local
+> only):** the first Railway deploy attempt failed because the service
+> was configured with Root Directory `apps/server`, which put
+> `packages/` outside the build context — 63 files under
+> `apps/server/src` import `../../../../packages/shared/src/...` and
+> crashed with `Cannot find module '/packages/shared/src/errors.js'`
+> from `csrfOriginCheck.js`. The fix (no application code changed) is
+> a repo-root `railway.json` (NIXPACKS, build `npm run build`, start
+> `npm start`) and the Railway dashboard settings in §4 — **the
+> backend is still awaiting the Railway dashboard changes + redeploy
+> and the staging env vars (`MONGODB_URI`, JWT secrets, `CLIENT_URL`),
+> so `/health` is still unproven on Railway.** No Railway service
+> exists yet, no Atlas staging database was created, no env vars were
+> set in any dashboard, no secrets were generated. The backend deploy
+> is blocked on Waha-only steps (see §2, §4, §6 and
 > `docs/STAGING_DEPLOY_CHECKLIST.md`). No production deployment exists.
 > Until the backend is live, every verification runs locally against
 > `mongodb-memory-server` — do not claim any environment is live
@@ -55,7 +66,7 @@ so either can be rolled back alone.
 
 | Decision | Status |
 |---|---|
-| Backend host for staging: **Railway Free plan** | **Decided 2026-12-10 (staging only).** $0/month, $5 usage credit every month, **no credit card required**; 1 project, up to 3 services, 1 vCPU / 0.5 GB RAM per service, `*.up.railway.app` domain. New accounts also get a 30-day trial (one-time $5, no card, services do NOT sleep, up to 1 GB RAM). Free-plan services sleep after 5–10 min without outbound traffic and wake on the next request; a service holding an open MongoDB connection may stay awake, so the $5 may burn faster than a purely idle service. Always-on needs Hobby ($5/mo + card) — Waha's decision, not assumed. Sources (verified 2026-12-10 by QA/docs worker): https://docs.railway.com/pricing/free-plan, https://docs.railway.com/pricing/plans. Full procedure + Waha-only steps: `docs/STAGING_DEPLOY_CHECKLIST.md`. Config pinned in `apps/server/railway.json` (NIXPACKS, start `node src/index.js`) — local only until committed + pushed with Waha's approval. |
+| Backend host for staging: **Railway Free plan** | **Decided 2026-12-10 (staging only).** $0/month, $5 usage credit every month, **no credit card required**; 1 project, up to 3 services, 1 vCPU / 0.5 GB RAM per service, `*.up.railway.app` domain. New accounts also get a 30-day trial (one-time $5, no card, services do NOT sleep, up to 1 GB RAM). Free-plan services sleep after 5–10 min without outbound traffic and wake on the next request; a service holding an open MongoDB connection may stay awake, so the $5 may burn faster than a purely idle service. Always-on needs Hobby ($5/mo + card) — Waha's decision, not assumed. Sources (verified 2026-12-10 by QA/docs worker): https://docs.railway.com/pricing/free-plan, https://docs.railway.com/pricing/plans. Full procedure + Waha-only steps: `docs/STAGING_DEPLOY_CHECKLIST.md`. **Deploy config (fixed 2026-12-10, local only until committed + pushed with Waha's approval): repo-root `railway.json`** (NIXPACKS, build `npm run build`, start `npm start`) — see §4 for why the original `apps/server` Root Directory broke the deploy. The stale `apps/server/railway.json` (start `node src/index.js`) was deleted; a backup copy is at `/tmp/cod-commerce-os-railway-backup/apps-server-railway.json`. |
 | Backend host rejected: **Vercel serverless** | **Rejected 2026-12-10.** (a) Hobby is restricted to personal/non-commercial use and this is a commercial SaaS; (b) serverless functions have execution-time limits and cold starts, no long-lived workers, no websockets, and the in-process job queue cannot run after a response returns; (c) it would need repo code changes (a serverless wrapper + `vercel.json`) that do not exist and cannot be pushed from here. Vercel stays the frontend host only. |
 | Backend host rejected: **Fly.io** | **Rejected 2026-12-10.** Free plan exists (since 2026-11-23) but without a card it is only a one-time $1 credit expiring after 7 days, and machines auto-stop after 5 minutes of continuous runtime even when busy. The $5/month ongoing Free plan requires a card. Not viable for staging beyond a week. Source (verified 2026-12-10): https://docs.fly.io/about/free-plan (updated 2026-12-08). |
 | Atlas: reuse Cluster0, staging database **`cod-commerce-os-staging`** | **Decided for staging 2026-12-10.** New database `cod-commerce-os-staging` on the existing Cluster0 (created on first write; least-privilege database user for staging). NOTE: this overrides the `cod-commerce-os` name written in §6 below — the staging task's explicit name wins for staging; §6's name is kept for reference only. Database NOT created yet (Waha-only step). Network Access: Railway IPs are not static; per the KDP/Vercel precedent `0.0.0.0/0` is the likely requirement — Waha must approve/apply it himself in Atlas. |
@@ -65,7 +76,7 @@ so either can be rolled back alone.
 
 **Waha-only steps blocking the backend deploy (no agent can do these):**
 1. Create/log in to Railway **with GitHub (`darifi23`)** — no card; this starts the 30-day trial and verifies the account for the Full Trial (full outbound network; without it the Limited Trial restricts outbound access and would block the Atlas connection).
-2. New Project → Deploy from GitHub repo → `darifi23/COD-Commerce-OS` (private — GitHub connection authorised by him). Root Directory `apps/server`, start `node src/index.js`, Node 20+.
+2. New Project → Deploy from GitHub repo → `darifi23/COD-Commerce-OS` (private — GitHub connection authorised by him). **Root Directory: empty / repo root (NOT `apps/server`)**, Build Command keep `npm run build`, Start Command `npm start` — see §4 for the exact settings table and why `apps/server` broke the deploy. Runtime Node 20+.
 3. In Atlas (Cluster0): create database `cod-commerce-os-staging` (+ staging database user) and approve/apply Network Access for the backend host (likely `0.0.0.0/0`).
 4. Paste the real staging `MONGODB_URI` into Railway → service → Variables, plus the other env vars in §5 (names only — values are generated at setup time, never in code/chat/files/git). **Never invent a `MONGODB_URI`.**
 5. Report the Railway service URL back so the frontend can be redeployed with `VITE_API_URL` (see §3 — Vite bakes it at build time).
@@ -108,17 +119,62 @@ worker 2026-12-10: `npm --prefix apps/client run build` succeeds in
 
 ## 4. Deploy the backend (long-lived Node service)
 
-**Status 2026-12-10: NOT DEPLOYED.** No Railway service exists, no
-env vars have been set, no secrets were generated. Blocked on the
-Waha-only steps in §2 / `docs/STAGING_DEPLOY_CHECKLIST.md`. The
-`apps/server/railway.json` config exists locally only (NIXPACKS, start
-`node src/index.js`) and is not on GitHub (local tree has no `.git`;
-nothing was pushed).
+**Status 2026-12-10: NOT DEPLOYED — deploy fixed locally, redeploy
+pending.** No Railway service exists, no env vars have been set, no
+secrets were generated. Blocked on the Waha-only steps in §2 /
+`docs/STAGING_DEPLOY_CHECKLIST.md`.
 
-1. Create the service from the repo (root `apps/server`, or the repo
-   root with the start command `npm --prefix apps/server run start`).
-   - Runtime: Node.js 20+. Start command: `node src/index.js`
-     (via `npm --prefix apps/server run start`).
+### 4.1 Why the first deploy failed (root cause, 2026-12-10)
+
+The service was configured with **Root Directory `apps/server`**.
+That put `packages/` outside the build context, so the deployed
+server had no `packages/shared` — but 63 files under
+`apps/server/src` import `../../../../packages/shared/src/...`, and
+the service crashed at startup with
+`Cannot find module '/packages/shared/src/errors.js'` from
+`csrfOriginCheck.js`. The monorepo must be built from the repo root
+so both `apps/server` and `packages/shared` are in the build context.
+
+### 4.2 The fix (done locally 2026-12-10, no application code changed)
+
+- **Repo-root `railway.json`** (created; the stale
+  `apps/server/railway.json` with start `node src/index.js` was
+  deleted — backup at
+  `/tmp/cod-commerce-os-railway-backup/apps-server-railway.json`):
+
+  ```json
+  {"$schema": "https://railway.com/railway.schema.json", "build": {"builder": "NIXPACKS", "buildCommand": "npm run build"}, "deploy": {"restartPolicyType": "ON_FAILURE", "restartPolicyMaxRetries": 10, "startCommand": "npm start"}}
+  ```
+- **Start command is `npm start`, not `node apps/server/src/index.js`:**
+  `dotenv` loads `apps/server/.env` only when the working directory is
+  `apps/server`, which `npm --prefix apps/server run start` preserves.
+  Both commands boot and answer `/health` with `db:"connected"` from
+  the repo root against `mongodb-memory-server` — verified locally.
+- **Exact Railway dashboard settings required** (change these in the
+  Railway service settings; the Vercel frontend deploy is unaffected
+  — its root is still `apps/client`):
+
+  | Setting | Old (broken) | New (fixed) |
+  |---|---|---|
+  | Root Directory | `apps/server` | empty / repo root |
+  | Build Command | `npm run build` | keep `npm run build` |
+  | Start Command | `node src/index.js` | `npm start` |
+  | Watch Paths | `/apps/server/**` | `/apps/server/**`, `/packages/shared/**`, `/package.json`, `/package-lock.json`, `/railway.json` |
+
+- **Still unproven until Railway redeploys:** Nixpacks running
+  `npm ci` (workspaces) + `npm run build` on Railway's builder, and
+  the service starting with the real Railway env vars with `/health`
+  answering `db:"connected"`. Do **not** claim the Railway deploy
+  works until the redeploy proves it — status is "fixed locally,
+  redeploy pending". The `railway.json` is local-only until committed
+  + pushed with Waha's approval (local tree has no `.git`; nothing was
+  pushed).
+
+1. Create the service from the repo (repo root — see §4.2 above, NOT
+   Root Directory `apps/server`).
+   - Runtime: Node.js 20+. Start command: `npm start` (which runs
+     `npm --prefix apps/server run start` → `node src/index.js` from
+     `apps/server`, so `dotenv` finds `apps/server/.env`).
    - The server **fails fast** at startup if a required env var is
      missing/invalid — a bad deploy fails loudly instead of serving
      with a placeholder secret.
@@ -291,6 +347,14 @@ at Phase 6.
   render + console check has been done yet.
 - **No backend deployment anywhere.** No Railway service, no Atlas
   staging database, no env vars set. Blocked on Waha-only steps (§2).
+  **Deploy fix done locally 2026-12-10** (see §4.2): the `apps/server`
+  Root Directory broke the first deploy (`packages/shared` outside the
+  build context — `Cannot find module '/packages/shared/src/errors.js'`);
+  the fix is a repo-root `railway.json` + start `npm start` + the
+  dashboard settings table in §4.2. **Status is "fixed locally,
+  redeploy pending"** — the Railway redeploy (with `MONGODB_URI`/JWT
+  secrets/`CLIENT_URL` set) still has to prove `/health` answers
+  `db:"connected"`.
 - **No production deployment.**
 - **No billing provider.** Plan changes are manual; no payment is
   collected, no invoices exist, no prices are set.

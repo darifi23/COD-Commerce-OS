@@ -1,10 +1,51 @@
 # COD Commerce OS — Staging Deploy Checklist (prepared 2026-12-10)
 
-> Status: **NOT DEPLOYED.** Prepared only. No backend service exists anywhere
-> yet, no env vars have been set in any dashboard, and no secrets were
-> generated (there is no hosting dashboard to store them in yet).
+> Status: **NOT DEPLOYED — deploy fixed locally, redeploy pending.**
+> Prepared only, plus a Railway root-directory fix done locally
+> 2026-12-10 (see "Railway deploy fix" below). No backend service
+> exists anywhere yet, no env vars have been set in any dashboard,
+> and no secrets were generated (there is no hosting dashboard to
+> store them in yet).
 > This file lives in the LOCAL working tree only — it is not on GitHub
 > (no `.git` in this local tree; nothing was pushed).
+
+## Railway deploy fix (2026-12-10, local only — redeploy pending)
+
+**Root cause:** the service was configured with Root Directory
+`apps/server`, which put `packages/` outside the build context. 63
+files under `apps/server/src` import
+`../../../../packages/shared/src/...`, so the service crashed at
+startup with `Cannot find module '/packages/shared/src/errors.js'`
+from `csrfOriginCheck.js`.
+
+**Fix (no application code changed):**
+- Repo-root `railway.json` created:
+  `{"$schema": "https://railway.com/railway.schema.json", "build": {"builder": "NIXPACKS", "buildCommand": "npm run build"}, "deploy": {"restartPolicyType": "ON_FAILURE", "restartPolicyMaxRetries": 10, "startCommand": "npm start"}}`.
+  The stale `apps/server/railway.json` (start `node src/index.js`)
+  was deleted; backup at
+  `/tmp/cod-commerce-os-railway-backup/apps-server-railway.json`.
+- Start command is `npm start` (not `node apps/server/src/index.js`):
+  `dotenv` loads `apps/server/.env` only when the working directory
+  is `apps/server`, which `npm --prefix apps/server run start`
+  preserves. Both commands boot and answer `/health` with
+  `db:"connected"` from the repo root against
+  `mongodb-memory-server` — verified locally.
+
+**Exact Railway dashboard changes required:**
+
+| Setting | Old (broken) | New (fixed) |
+|---|---|---|
+| Root Directory | `apps/server` | empty / repo root |
+| Build Command | `npm run build` | keep `npm run build` |
+| Start Command | `node src/index.js` | `npm start` |
+| Watch Paths | `/apps/server/**` | `/apps/server/**`, `/packages/shared/**`, `/package.json`, `/package-lock.json`, `/railway.json` |
+
+**Still unproven until Railway redeploys:** Nixpacks running `npm ci`
+(workspaces) + `npm run build` on Railway's builder, and the service
+starting with the real Railway env vars with `/health` answering
+`db:"connected"`. Do not claim the Railway deploy works until the
+redeploy proves it. The Vercel frontend deploy is unaffected (root
+`apps/client`, unchanged).
 
 ## Decision: Railway (Free plan) — best card-free long-lived host
 
@@ -52,11 +93,14 @@ agent. Waha must, in his own browser:
    verifies the account for the Full Trial.
 2. New Project → Deploy from GitHub repo → `darifi23/COD-Commerce-OS`
    (private — the GitHub connection must be authorised by him).
-3. Service settings: **Root Directory `apps/server`**, start command
-   `node src/index.js` (also pinned in `apps/server/railway.json`).
-   Runtime Node 20+ (engines: `>=20` in `apps/server/package.json`).
-   Railway injects `PORT` automatically; the server reads `env.PORT`
-   (default 5000) and fails fast without `MONGODB_URI`.
+3. Service settings — **apply the Railway deploy fix (§ above)**:
+   **Root Directory empty / repo root (NOT `apps/server`)**, Build
+   Command keep `npm run build`, Start Command `npm start`, Watch
+   Paths `/apps/server/**`, `/packages/shared/**`, `/package.json`,
+   `/package-lock.json`, `/railway.json`. Runtime Node 20+ (engines:
+   `>=20` in `apps/server/package.json`). Railway injects `PORT`
+   automatically; the server reads `env.PORT` (default 5000) and fails
+   fast without `MONGODB_URI`.
 4. Note the service URL (`https://<name>.up.railway.app`) and report it
    back so the frontend worker can set `VITE_API_URL`.
 
@@ -123,11 +167,16 @@ until job processing is verified.
 
 - Local tree `~/workspace/cod-commerce-os/` is **not a git repo**
   (no `.git`); GitHub head per the task is `4f076859`. The
-  `railway.json` created here is local-only until someone commits and
-  pushes it with Waha's approval.
+  repo-root `railway.json` created here is local-only until someone
+  commits and pushes it with Waha's approval.
 - Server entry verified: `apps/server/package.json` `start` =
   `node src/index.js`; `src/index.js` connects to MongoDB first
   (fatal if it fails), starts the BullMQ worker only when
   `QUEUE_DRIVER=bullmq`, then listens on `env.PORT`.
+- **Blocked on the redeploy:** Nixpacks running `npm ci` (workspaces)
+  + `npm run build` on Railway's builder and the service starting
+  with the real Railway env vars with `/health` answering
+  `db:"connected"` are still unproven — see "Railway deploy fix"
+  above. No secrets were created or set.
 - `apps/server/.env.example` does not exist; the canonical list is the
   repo-root `.env.example`.
