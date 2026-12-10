@@ -63,7 +63,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       {/* Mobile drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
-          <div className="absolute inset-0 bg-black/50" onClick={onCloseMobile} aria-hidden="true" />
+          <div className="animate-fade absolute inset-0 bg-slate-950/30 backdrop-blur-[2px]" onClick={onCloseMobile} aria-hidden="true" />
           <aside className="absolute inset-y-0 start-0 w-64 bg-white shadow-xl dark:bg-ink-900">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-ink-700">
               <span className="text-base font-bold text-slate-900 dark:text-white">{t('app.name')}</span>

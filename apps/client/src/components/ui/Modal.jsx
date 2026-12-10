@@ -4,6 +4,11 @@ import { cn } from '../../lib/utils'
 // Modal (Dialog): generic overlay used by invite / create / confirm flows.
 // Renders nothing when closed. Escape / backdrop click closes it.
 //
+// Backdrop: a light dim (slate-950 at 30% + a 2px blur) with a short fade-in,
+// so the page behind stays faintly visible and the overlay never reads as a
+// heavy grey "shadow" swallowing the page — the form stays the focus without
+// the app feeling blocked. Same treatment on the mobile nav drawer.
+//
 // Mobile behaviour (390px phones): the panel docks to the bottom like a
 // sheet and is capped at the viewport height with its own scroll, so a
 // tall form (e.g. "Record carrier payout" with its order list) can never
@@ -14,7 +19,7 @@ export function Modal({ open, onClose, title, description, children, className }
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
+      <div className="animate-fade absolute inset-0 bg-slate-950/30 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
       <div
         className={cn(
           'animate-pop relative mb-[env(safe-area-inset-bottom)] max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-xl rounded-b-none border border-slate-200 bg-white p-6 shadow-xl',

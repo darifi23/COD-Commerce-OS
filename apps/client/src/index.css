@@ -40,6 +40,15 @@
   }
 }
 
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @layer components {
   .page-enter {
     animation: rise 0.25s ease-out both;
@@ -50,6 +59,9 @@
   .animate-pop {
     animation: pop 0.15s ease-out both;
     transform-origin: top right;
+  }
+  .animate-fade {
+    animation: fade 0.2s ease-out both;
   }
   .page-title {
     @apply text-2xl font-bold tracking-tight text-slate-900 dark:text-white;
