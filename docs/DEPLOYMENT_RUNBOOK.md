@@ -1,10 +1,23 @@
 # COD Commerce OS — Deployment Runbook
 
-> **Status (2026-12-10, Phase 6 §6.5): no production or staging deployment
-> exists yet.** This runbook is the procedure to follow for the FIRST
-> staging deploy (when Waha approves it) and for every deploy after that.
-> Until then, every verification runs locally against
-> `mongodb-memory-server` — do not claim any environment is live.
+> **Status (2026-12-10, first staging deploy): frontend staging is LIVE;
+> backend is NOT deployed.** The frontend (React/Vite static build) is
+> deployed on Vercel as project `cod-commerce-os-staging` at
+> https://cod-commerce-os-staging.vercel.app/ (deployment
+> `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`, READY, from `main` @ `4f076859`,
+> verified independently 2026-12-10 by QA/docs worker via the Vercel
+> connector + curl: homepage 200, `<title>COD Commerce OS</title>`,
+> bundle asset loads). `VITE_API_URL` is unset, so the deployed client
+> falls back to the relative `/api/v1` path and every API call 404s
+> until a backend exists. No backend service exists anywhere: no
+> Railway service was created, no Atlas staging database was created,
+> no env vars were set in any dashboard, no secrets were generated.
+> The backend deploy is blocked on Waha-only steps (see §2, §4, §6 and
+> `docs/STAGING_DEPLOY_CHECKLIST.md`). No production deployment exists.
+> Until the backend is live, every verification runs locally against
+> `mongodb-memory-server` — do not claim any environment is live
+> end-to-end. A real browser render + console check of the staging
+> frontend has NOT been done yet and is still required.
 
 Companion docs: `docs/DEPLOYMENT.md` (the plan, hosting options, open
 decisions), `docs/API_DOCUMENTATION.md` (the API), `.env.example` (every
@@ -18,31 +31,58 @@ env var, placeholders only).
 Merchant browser / phone
         │
         ▼
-Frontend (React/Vite static build) — Vercel project from apps/client
+Frontend (React/Vite static build) — Vercel project `cod-commerce-os-staging`
+  LIVE 2026-12-10: https://cod-commerce-os-staging.vercel.app/
+  (deployment dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9, READY, main @ 4f076859)
         │  VITE_API_URL = https://<backend-host>/api/v1
+        │  (UNSET on 2026-12-10 — client falls back to relative /api/v1,
+        │   which 404s on the static host until the backend exists)
         ▼ (https, /api/v1)
 Backend API (Express) + workers (BullMQ, only when QUEUE_DRIVER=bullmq)
-— one long-lived Node service (Railway / Fly.io recommended; see §2)
+— one long-lived Node service (Railway Free chosen for staging; see §2)
+— NOT DEPLOYED as of 2026-12-10 (blocked on Waha-only steps)
         │                │
         ▼                ▼
 MongoDB Atlas     Redis (only if QUEUE_DRIVER=bullmq)
+  (staging DB `cod-commerce-os-staging` on Cluster0 — NOT created yet)
 ```
 
 One backend deployment serves API + workers in the MVP (modular
 monolith — no microservices). Frontend and backend deploy independently
 so either can be rolled back alone.
 
-## 2. Hosting decisions (still open — Waha decides)
+## 2. Hosting decisions (decided for staging 2026-12-10 — Waha decides production)
 
 | Decision | Status |
 |---|---|
-| Backend host: Vercel serverless vs Railway vs Fly.io | **Open.** The Phase 4 worker requirement (long-lived BullMQ workers) favours Railway/Fly.io over serverless-only. Decide before the first staging deploy; record the choice here with the measured free-tier limits. |
-| Atlas: reuse Cluster0 (new `cod-commerce-os` database) vs separate cluster/project | **Open.** Default until decided: local MongoDB / `mongodb-memory-server` for tests and dev; a dedicated Atlas database for staging/production. |
+| Backend host for staging: **Railway Free plan** | **Decided 2026-12-10 (staging only).** $0/month, $5 usage credit every month, **no credit card required**; 1 project, up to 3 services, 1 vCPU / 0.5 GB RAM per service, `*.up.railway.app` domain. New accounts also get a 30-day trial (one-time $5, no card, services do NOT sleep, up to 1 GB RAM). Free-plan services sleep after 5–10 min without outbound traffic and wake on the next request; a service holding an open MongoDB connection may stay awake, so the $5 may burn faster than a purely idle service. Always-on needs Hobby ($5/mo + card) — Waha's decision, not assumed. Sources (verified 2026-12-10 by QA/docs worker): https://docs.railway.com/pricing/free-plan, https://docs.railway.com/pricing/plans. Full procedure + Waha-only steps: `docs/STAGING_DEPLOY_CHECKLIST.md`. Config pinned in `apps/server/railway.json` (NIXPACKS, start `node src/index.js`) — local only until committed + pushed with Waha's approval. |
+| Backend host rejected: **Vercel serverless** | **Rejected 2026-12-10.** (a) Hobby is restricted to personal/non-commercial use and this is a commercial SaaS; (b) serverless functions have execution-time limits and cold starts, no long-lived workers, no websockets, and the in-process job queue cannot run after a response returns; (c) it would need repo code changes (a serverless wrapper + `vercel.json`) that do not exist and cannot be pushed from here. Vercel stays the frontend host only. |
+| Backend host rejected: **Fly.io** | **Rejected 2026-12-10.** Free plan exists (since 2026-11-23) but without a card it is only a one-time $1 credit expiring after 7 days, and machines auto-stop after 5 minutes of continuous runtime even when busy. The $5/month ongoing Free plan requires a card. Not viable for staging beyond a week. Source (verified 2026-12-10): https://docs.fly.io/about/free-plan (updated 2026-12-08). |
+| Atlas: reuse Cluster0, staging database **`cod-commerce-os-staging`** | **Decided for staging 2026-12-10.** New database `cod-commerce-os-staging` on the existing Cluster0 (created on first write; least-privilege database user for staging). NOTE: this overrides the `cod-commerce-os` name written in §6 below — the staging task's explicit name wins for staging; §6's name is kept for reference only. Database NOT created yet (Waha-only step). Network Access: Railway IPs are not static; per the KDP/Vercel precedent `0.0.0.0/0` is the likely requirement — Waha must approve/apply it himself in Atlas. |
 | Domain | **Open.** Providers' default URLs for staging; a subdomain/domain Waha owns for production. |
 | Email provider (password reset / notifications) | **Open.** Phase 1 has none: reset links cannot be emailed. |
 | **Render** | **Do not use without explicit approval.** Waha declined to add a payment card for Render's free tier (it requires a card on file even for $0/month, with a temporary $1 authorisation). No Render service was created and nothing was paid. Do not add a card to Render (or any provider) without his explicit approval. |
 
+**Waha-only steps blocking the backend deploy (no agent can do these):**
+1. Create/log in to Railway **with GitHub (`darifi23`)** — no card; this starts the 30-day trial and verifies the account for the Full Trial (full outbound network; without it the Limited Trial restricts outbound access and would block the Atlas connection).
+2. New Project → Deploy from GitHub repo → `darifi23/COD-Commerce-OS` (private — GitHub connection authorised by him). Root Directory `apps/server`, start `node src/index.js`, Node 20+.
+3. In Atlas (Cluster0): create database `cod-commerce-os-staging` (+ staging database user) and approve/apply Network Access for the backend host (likely `0.0.0.0/0`).
+4. Paste the real staging `MONGODB_URI` into Railway → service → Variables, plus the other env vars in §5 (names only — values are generated at setup time, never in code/chat/files/git). **Never invent a `MONGODB_URI`.**
+5. Report the Railway service URL back so the frontend can be redeployed with `VITE_API_URL` (see §3 — Vite bakes it at build time).
+
 ## 3. Deploy the frontend (Vercel)
+
+**Live staging (deployed 2026-12-10, verified):** Vercel project
+`cod-commerce-os-staging` (id `prj_cJoC9Pm9T5MryeBWKD7nxNKob4p8`),
+URL https://cod-commerce-os-staging.vercel.app/,
+deployment `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`, state READY, from `main` @
+`4f076859` (build log: "Cloning github.com/darifi23/COD-Commerce-OS
+(Branch: main, Commit: 4f07685)"). Verified by curl: homepage 200 with
+`<title>COD Commerce OS</title>`, bundle `/assets/index-BKQr3wf-.js`
+200 (206,759 bytes), CSS 200. Local client build re-run by the QA/docs
+worker 2026-12-10: `npm --prefix apps/client run build` succeeds in
+9.43s and produces the same `index-BKQr3wf-` bundle hash as deployed.
+**Not yet done: a real browser render + console check** — still required.
 
 1. Create the Vercel project from `apps/client` (root directory
    `apps/client`, framework Vite).
@@ -50,11 +90,30 @@ so either can be rolled back alone.
 3. Environment variables (Vercel dashboard, per environment):
    - `VITE_API_URL` — the backend URL **including** `/api/v1`, e.g.
      `https://cod-commerce-os-staging.up.railway.app/api/v1`.
+   - **Currently UNSET (2026-12-10).** The deployed bundle contains no
+     backend hostname (verified by inspecting the served JS: no
+     absolute API host, no `VITE_API_URL` literal) and the client falls
+     back to the relative `/api/v1` path (`apps/client/src/services/api.js`:
+     `import.meta.env.VITE_API_URL || '/api/v1'`), so API calls 404 on
+     the static host. **Vite bakes `VITE_API_URL` into the bundle at
+     build time — setting it later requires a redeploy (a Vercel
+     redeploy from the same commit is enough; no code change needed).**
+     Do not set it until the Railway service URL is known.
 4. Production deploys only from `main`; preview deployments per PR.
+   Staging deploys automatically from `main` via the Vercel–GitHub
+   integration (this is how the 2026-12-10 deploy happened).
 5. Verify: open the deployed URL — the sign-in page must load, and the
-   browser console must show no failed `/api/v1` calls.
+   browser console must show no failed `/api/v1` calls. (Console check
+   still outstanding for the 2026-12-10 deploy.)
 
 ## 4. Deploy the backend (long-lived Node service)
+
+**Status 2026-12-10: NOT DEPLOYED.** No Railway service exists, no
+env vars have been set, no secrets were generated. Blocked on the
+Waha-only steps in §2 / `docs/STAGING_DEPLOY_CHECKLIST.md`. The
+`apps/server/railway.json` config exists locally only (NIXPACKS, start
+`node src/index.js`) and is not on GitHub (local tree has no `.git`;
+nothing was pushed).
 
 1. Create the service from the repo (root `apps/server`, or the repo
    root with the start command `npm --prefix apps/server run start`).
@@ -79,7 +138,22 @@ so either can be rolled back alone.
 ## 5. Environment variables
 
 Set per environment (local / staging / production) in the hosting
-dashboard. Full list with placeholders: `.env.example`.
+dashboard. Full list with placeholders: `.env.example`. **Staging
+names only (no values):** `NODE_ENV=staging`, `MONGODB_URI` (Waha
+fills in), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (fresh random,
+≥ 32 chars each, different from each other — generate with
+`openssl rand -hex 32`), `JWT_ACCESS_EXPIRES_IN` (`15m` default),
+`JWT_REFRESH_EXPIRES_DAYS` (`7` default), `BCRYPT_COST` (`12` default),
+`CLIENT_URL` = `https://cod-commerce-os-staging.vercel.app` (the real
+frontend origin, now known), `QUEUE_DRIVER=in_process` (no Redis),
+`INTEGRATION_ENCRYPTION_KEY` (fresh 64 hex chars; required before any
+integration saves credentials), `COOKIE_SECURE` leave unset/false for
+staging (`true` only in production). `PORT` is injected by Railway —
+do not set manually. NOT set for staging: `REDIS_URL`, `WHATSAPP_*`,
+`CARRIER_*`, `SMTP_*` / `EMAIL_FROM`, `S3_*`, any billing vars. Do not
+enable `QUEUE_DRIVER=bullmq` on staging until job processing is
+verified against live Redis. Full staging table + generation
+instructions: `docs/STAGING_DEPLOY_CHECKLIST.md`.
 
 | Variable | Required | Notes |
 |---|---|---|
@@ -119,6 +193,12 @@ dashboard. Full list with placeholders: `.env.example`.
   credentials in production.
 
 ## 6. Atlas setup
+
+> **Staging database name (decided 2026-12-10): `cod-commerce-os-staging`.**
+> Step 1 below still says `cod-commerce-os` from the pre-deploy draft —
+> for staging, the explicit staging-task name `cod-commerce-os-staging`
+> wins. Use a separate database per environment (never share one
+> between staging and production).
 
 1. Create (or reuse, once decided) the cluster; create a database
    named `cod-commerce-os` for staging and another for production
@@ -162,7 +242,16 @@ debugging forward on a broken deploy.
 ## 8. Rollback
 
 - **Frontend:** Vercel instant rollback to a previous deployment.
-- **Backend:** redeploy the previous GitHub commit/tag. Database
+  Current live deployment: `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`
+  (main @ `4f076859`, 2026-12-10). If a bad frontend deploy lands,
+  roll back in the Vercel dashboard to this deployment. Note: rolling
+  back the frontend does not change `VITE_API_URL` — that is baked
+  into each deployment's bundle, so a rollback also rolls back
+  whichever API URL that deployment was built with.
+- **Backend:** redeploy the previous GitHub commit/tag. No backend
+  deployment exists yet, so there is nothing to roll back to — the
+  first backend deploy has no rollback target until a second deploy
+  succeeds.
   migrations (when they exist) must be backwards-compatible or carry
   an explicit rollback step — no destructive migration without a
   backup.
@@ -194,8 +283,15 @@ at Phase 6.
 
 ## 10. What is NOT yet live (do not claim otherwise)
 
-- **No production deployment, no staging deployment.** Nothing is
-  hosted anywhere yet.
+- **Frontend staging IS live since 2026-12-10**
+  (https://cod-commerce-os-staging.vercel.app/, Vercel project
+  `cod-commerce-os-staging`, deployment `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`,
+  READY, main @ `4f076859`) — but it is a static shell only: no backend
+  is wired in (`VITE_API_URL` unset, API calls 404), and no real browser
+  render + console check has been done yet.
+- **No backend deployment anywhere.** No Railway service, no Atlas
+  staging database, no env vars set. Blocked on Waha-only steps (§2).
+- **No production deployment.**
 - **No billing provider.** Plan changes are manual; no payment is
   collected, no invoices exist, no prices are set.
 - **WhatsApp: mock adapter only.** The real `meta_cloud` adapter is
