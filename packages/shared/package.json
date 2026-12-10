@@ -1,0 +1,15 @@
+{
+  "name": "@cod-commerce-os/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-free helpers shared by the COD Commerce OS server and client.",
+  "type": "module",
+  "exports": {
+    "./errors": "./src/errors.js",
+    "./response": "./src/response.js",
+    "./permissions": "./src/permissions.js",
+    "./pagination": "./src/pagination.js",
+    "./money": "./src/money.js",
+    "./phone": "./src/phone.js"
+  }
+}

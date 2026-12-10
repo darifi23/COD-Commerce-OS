@@ -1,0 +1,63 @@
+// AuditLogs — DATABASE_SCHEMA.md §23. Append-only record of sensitive
+// operations. Written by services, read by Owner/Admin only.
+// No update or delete API exists. workspaceId is null only for
+// platform-level actions (e.g. a user registering, before any workspace exists).
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+
+const AUDIT_ACTIONS = [
+  'auth.register',
+  'auth.login',
+  'auth.logout',
+  'auth.password_reset_requested',
+  'auth.password_reset',
+  'auth.password_changed',
+  'auth.session_revoked',
+  'auth.sessions_revoked',
+  'workspace.created',
+  'workspace.updated',
+  'team.invite_sent',
+  'team.invite_accepted',
+  'team.role_changed',
+  'team.member_removed',
+  'store.created',
+  'store.updated',
+  'store.deleted',
+];
+
+const auditLogSchema = new Schema(
+  {
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', default: null },
+    actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    actorName: { type: String, default: '' },
+    actorEmail: { type: String, default: '' },
+    action: { type: String, required: true, enum: AUDIT_ACTIONS },
+    entityType: { type: String, required: true },
+    entityId: { type: String, required: true },
+    // Changed fields only. Never passwords, tokens, ciphertext, or full
+    // customer addresses unless the action is about the address itself.
+    before: { type: Schema.Types.Mixed, default: {} },
+    after: { type: Schema.Types.Mixed, default: {} },
+    ip: { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+auditLogSchema.index({ workspaceId: 1, createdAt: -1 }, { name: 'audit_workspace_created' });
+auditLogSchema.index(
+  { workspaceId: 1, entityType: 1, entityId: 1, createdAt: -1 },
+  { name: 'audit_workspace_entity_created' },
+);
+auditLogSchema.index(
+  { workspaceId: 1, action: 1, createdAt: -1 },
+  { name: 'audit_workspace_action_created' },
+);
+auditLogSchema.index(
+  { workspaceId: 1, actorId: 1, createdAt: -1 },
+  { name: 'audit_workspace_actor_created' },
+);
+
+export { AUDIT_ACTIONS };
+export default mongoose.model('AuditLog', auditLogSchema);

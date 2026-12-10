@@ -366,16 +366,19 @@ Reused from KDP (§2.1), with COD additions:
   not an MVP blocker — recorded in `SECURITY.md`.
 - Sessions: JWT (short-lived access, 7 days in KDP — **COD: access 15 min +
   rotating refresh token in a second http-only cookie, 7 days**, revocation list
-  on logout / password change / role removal). KDP's single 7-day JWT is
-  retained only if the Phase 1 security review accepts it; the rotating-refresh
-  design is the default in this document because session revocation is a
-  master-prompt requirement and a long-lived JWT cannot be revoked without a
-  denylist. The final choice is recorded in `SECURITY.md` at Phase 1.
+  on logout / password change / role removal). The rotating-refresh design
+  is implemented in Phase 1 (access 15 min, refresh 7 days, single-use
+  rotation, max 5 active sessions per user); KDP's single 7-day JWT was
+  not retained.
 - Cookies: `httpOnly`, `secure` in production, `sameSite: lax` (dev) / `none`
-  (prod, cross-site frontend), `path: /`. CSRF: cookie-based auth + `sameSite`
-  plus a synchroniser token for state-changing requests from the browser client
-  where `sameSite: none` is in use; Bearer-token API clients are exempt (no
-  ambient credentials). The exact CSRF mechanism is fixed in `SECURITY.md`.
+  (prod, cross-site frontend), `path: /`. CSRF: cookie-based auth +
+  `sameSite`, plus an `Origin`/`Referer` check on state-changing requests
+  from the browser client (the origin must match `CLIENT_URL`; a
+  *mismatched* origin returns `403 CSRF_ERROR`, a missing origin is
+  allowed). There is **no synchroniser / double-submit CSRF token** in
+  Phase 1 — the token mechanism described in earlier drafts was replaced
+  by the Origin check; Bearer-token API clients are exempt (no ambient
+  credentials). The exact CSRF mechanism is fixed in `SECURITY.md`.
 - Account recovery: emailed reset link, single-use, 1-hour expiry, token hashed
   in DB (never the raw token). Password-reset emails need an email provider in
   production (same open limitation as KDP) — configured via env, documented in
@@ -935,3 +938,49 @@ If (1) and (5) are confirmed, Phase 1 can start. (2)–(4) can wait until their 
 - Change log: any change to §7 (money), §6.2 (isolation), or §6.3 (roles) after
   Phase 0 approval requires a dated amendment note here and in the roadmap —
   these are the decisions that are expensive to reverse.
+
+---
+
+## Appendix C — Phase 1 implementation notes (2026-12-09)
+
+What Phase 1 actually built, where it differs from the Phase 0 draft above.
+
+- **§6.1 CSRF is an Origin/Referer check, not a synchroniser token.**
+  Cookie-authenticated mutations must present an `Origin`/`Referer`
+  matching `CLIENT_URL`; no CSRF cookie is set and no token header is
+  required. `SECURITY.md` already states this; the architecture text and
+  `API_DOCUMENTATION.md` §1.3 now agree with it.
+- **§6.1 sessions: rotating refresh is the implemented design** (access
+  15 min, refresh 7 days, single-use rotation, max 5 active sessions).
+- **§6.2 tenant isolation is header-only with no silent default.**
+  The only tenant identifier is the `x-workspace-id` header; missing
+  header → `400 WORKSPACE_REQUIRED`, non-member → `403 FORBIDDEN` (never
+  a 404 that leaks another workspace's existence), and a `:id` URL
+  parameter that differs from the header is also `403`.
+- **§6.3 matrix is the authority on permissions.** Where the API docs'
+  draft tables disagreed, the matrix wins and the API docs were corrected:
+  PATCH workspace = Owner only; store management = Owner/Admin;
+  audit-log read = Owner/Admin. Enforcement is middleware
+  (`requireRole` / `requirePermission` on `packages/shared/src/permissions.js`)
+  *and* service-level where a check spans steps; the UI only hides buttons.
+- **§6.3 roles are lowercase in the API** (`owner`, `admin`, `manager`,
+  `operator`, `viewer`); the draft's capitalised role names do not appear
+  in responses.
+- **New model: `WorkspaceInvitation`** (see `DATABASE_SCHEMA.md` §3.1).
+  Invites are SHA-256-hashed tokens with a 7-day expiry; the raw token is
+  returned to the inviter in Phase 1 because no email provider is
+  configured. Accepting creates an active `WorkspaceMember`; an expired
+  invite returns `410`.
+- **Register is not transactional.** User, workspace and Owner membership
+  are created sequentially in one call; a mid-call failure can leave a
+  user without a workspace. There is no email-verification flow in Phase 1,
+  so new users are `status: "active"`.
+- **Frontend (Phase 1):** Vite + React + TanStack Query, `cco_token` /
+  `cco_refresh` HTTP-only cookies (nothing auth-related in localStorage),
+  `x-workspace-id` header set from the active workspace, i18n EN/FR/AR
+  with RTL. The client keeps only the active workspace id in localStorage
+  (`cco.workspaceId`); the server re-verifies membership on every call.
+- **Test infra:** server tests run against `mongodb-memory-server`, one
+  database per Vitest worker under `apps/server/.test-dbs/` (created and
+  removed per run). 76 tests pass (7 files), including the isolation and
+  permission suites. No test touches Atlas.

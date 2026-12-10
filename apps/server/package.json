@@ -1,1 +1,44 @@
-{"dependencies":{"bcryptjs":"^2.4.3","cookie-parser":"^1.4.6","cors":"^2.8.5","dotenv":"^16.4.5","express":"^4.19.2","express-rate-limit":"^7.2.0","helmet":"^7.1.0","jsonwebtoken":"^9.0.2","mongoose":"^8.5.0","morgan":"^1.10.0","zod":"^3.23.8"},"description":"COD Commerce OS — backend API (Express + MongoDB/Mongoose). Phase 0: stub only; routes land in Phase 1.","devDependencies":{"mongodb-memory-server":"^11.4.0","nodemon":"^3.1.4","supertest":"^7.1.0","vitest":"^2.0.5"},"engines":{"node":">=20"},"main":"src/index.js","name":"cod-commerce-os-server","private":true,"scripts":{"dev":"nodemon src/index.js","start":"node src/index.js","test":"vitest run","test:watch":"vitest"},"type":"module","version":"0.0.0"}
+{
+  "name": "cod-commerce-os-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "COD Commerce OS — backend API (Express + MongoDB/Mongoose). Phase 1: auth, workspaces, roles, tenancy, audit.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "build": "node --check src/index.js && node --check src/app.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src tests --ext .js",
+    "lint:fix": "eslint src tests --ext .js --fix",
+    "format": "prettier --write \"src/**/*.js\" \"tests/**/*.js\"",
+    "format:check": "prettier --check \"src/**/*.js\" \"tests/**/*.js\""
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.2.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.0",
+    "morgan": "^1.10.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-config-prettier": "^9.1.0",
+    "mongodb-memory-server": "^11.4.0",
+    "nodemon": "^3.1.4",
+    "prettier": "^3.3.0",
+    "supertest": "^7.1.0",
+    "vitest": "^2.0.5"
+  }
+}

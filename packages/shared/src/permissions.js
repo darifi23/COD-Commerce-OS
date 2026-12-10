@@ -1,0 +1,112 @@
+// Roles & permission matrix — SYSTEM_ARCHITECTURE.md §6.3.
+// Roles are PER WORKSPACE (stored on WorkspaceMembers.role). The global
+// Users.role ('user' | 'admin') is platform-level only and NEVER authorises
+// tenant data access.
+//
+// Permission matrix (✓ = allowed):
+// | Capability                                | owner | admin | manager | operator | viewer |
+// | Manage workspace / billing / subscription |   ✓   |   —   |    —    |    —     |   —    |
+// | Manage team (invite, roles, remove)       |   ✓   |   ✓   |    —    |    —     |   —    |
+// | Manage stores, integrations, fin. settings|   ✓   |   ✓   |    —    |    —     |   —    |
+// | Create / edit products, stock             |   ✓   |   ✓   |    ✓    |    —     |   —    |
+// | Create / edit / confirm / ship orders     |   ✓   |   ✓   |    ✓    |    ✓     |   —    |
+// | Mark Delivered manually                   |   ✓   |   ✓   |    ✓    |    —     |   —    |
+// | Cancel / return orders, issue refunds     |   ✓   |   ✓   |    ✓    |    —     |   —    |
+// | Record expenses, reconcile payouts        |   ✓   |   ✓   |    ✓    |    —     |   —    |
+// | View finance / profit / reconciliation    |   ✓   |   ✓   |    ✓    |    —*   |   ✓    |
+// | Manage automation rules, AI settings      |   ✓   |   ✓   |    ✓    |    —     |   —    |
+// | Delete orders / customers / products      |   ✓   |   ✓   |    —    |    —     |   —    |
+// | Read-only access to everything            |   ✓   |   ✓   |    ✓    |    ✓     |   ✓    |
+// * Operator sees operational finance (COD to collect) but not profit margins
+//   / cost prices, unless the workspace enables it — enforced in services.
+
+export const ROLES = Object.freeze(['owner', 'admin', 'manager', 'operator', 'viewer']);
+
+// Permission strings are the stable contract; role names are the enum.
+export const PERMISSIONS = Object.freeze({
+  WORKSPACE_MANAGE: 'workspace:manage',
+  WORKSPACE_READ: 'workspace:read',
+  TEAM_MANAGE: 'team:manage',
+  TEAM_READ: 'team:read',
+  STORE_MANAGE: 'stores:manage',
+  STORE_READ: 'stores:read',
+  PRODUCT_MANAGE: 'products:manage',
+  PRODUCT_READ: 'products:read',
+  ORDER_MANAGE: 'orders:manage',
+  ORDER_CONFIRM: 'orders:confirm',
+  ORDER_MARK_DELIVERED: 'orders:mark-delivered',
+  ORDER_CANCEL: 'orders:cancel',
+  ORDER_READ: 'orders:read',
+  FINANCE_MANAGE: 'finance:manage',
+  FINANCE_READ: 'finance:read',
+  AUTOMATION_MANAGE: 'automation:manage',
+  AUDIT_READ: 'audit:read',
+});
+
+const ROLE_PERMISSIONS = Object.freeze({
+  owner: Object.values(PERMISSIONS),
+  admin: [
+    PERMISSIONS.WORKSPACE_READ,
+    PERMISSIONS.TEAM_MANAGE,
+    PERMISSIONS.TEAM_READ,
+    PERMISSIONS.STORE_MANAGE,
+    PERMISSIONS.STORE_READ,
+    PERMISSIONS.PRODUCT_MANAGE,
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.ORDER_MANAGE,
+    PERMISSIONS.ORDER_CONFIRM,
+    PERMISSIONS.ORDER_MARK_DELIVERED,
+    PERMISSIONS.ORDER_CANCEL,
+    PERMISSIONS.ORDER_READ,
+    PERMISSIONS.FINANCE_MANAGE,
+    PERMISSIONS.FINANCE_READ,
+    PERMISSIONS.AUTOMATION_MANAGE,
+    PERMISSIONS.AUDIT_READ,
+  ],
+  manager: [
+    PERMISSIONS.WORKSPACE_READ,
+    PERMISSIONS.TEAM_READ,
+    PERMISSIONS.STORE_READ,
+    PERMISSIONS.PRODUCT_MANAGE,
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.ORDER_MANAGE,
+    PERMISSIONS.ORDER_CONFIRM,
+    PERMISSIONS.ORDER_MARK_DELIVERED,
+    PERMISSIONS.ORDER_CANCEL,
+    PERMISSIONS.ORDER_READ,
+    PERMISSIONS.FINANCE_MANAGE,
+    PERMISSIONS.FINANCE_READ,
+    PERMISSIONS.AUTOMATION_MANAGE,
+  ],
+  operator: [
+    PERMISSIONS.WORKSPACE_READ,
+    PERMISSIONS.TEAM_READ,
+    PERMISSIONS.STORE_READ,
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.ORDER_MANAGE,
+    PERMISSIONS.ORDER_CONFIRM,
+    PERMISSIONS.ORDER_READ,
+  ],
+  viewer: [
+    PERMISSIONS.WORKSPACE_READ,
+    PERMISSIONS.TEAM_READ,
+    PERMISSIONS.STORE_READ,
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.ORDER_READ,
+    PERMISSIONS.FINANCE_READ,
+  ],
+});
+
+export function permissionsForRole(role) {
+  return ROLE_PERMISSIONS[role] ? [...ROLE_PERMISSIONS[role]] : [];
+}
+
+export function hasPermission(role, permission) {
+  return permissionsForRole(role).includes(permission);
+}
+
+export function hasAnyPermission(role, permissions) {
+  return permissions.some((p) => hasPermission(role, p));
+}
+
+export default { ROLES, PERMISSIONS, permissionsForRole, hasPermission, hasAnyPermission };

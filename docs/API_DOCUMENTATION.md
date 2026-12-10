@@ -37,18 +37,17 @@
 ### 1.2 Workspace scoping — how every request is scoped
 
 Every tenant-owned resource belongs to a workspace. The client sends the
-workspace in **one** of these ways (in priority order):
+workspace **only** in the `x-workspace-id` header
+(`X-Workspace-Id: <workspaceId>`). Query-string and body `workspaceId`
+values are ignored — a client-supplied id in the body can never override
+the verified header value.
 
-1. Header: `X-Workspace-Id: <workspaceId>`
-2. Query: `?workspaceId=<workspaceId>`
-3. Body field `workspaceId` (POST/PUT/PATCH only)
-
-The server **verifies** the authenticated user is a member of that
+The server **verifies** the authenticated user is an active member of that
 workspace before any data access. A `workspaceId` the user is not a member
 of returns `403 FORBIDDEN` — never data, never a `404` that leaks existence
-of another workspace's record. Requests without a workspace where one is
-required return `400` (`WORKSPACE_REQUIRED`); requests where the user has
-exactly one workspace may omit it and the server resolves that workspace.
+of another workspace's record. A tenant-scoped request without the header
+returns `400` (`WORKSPACE_REQUIRED`). There is **no silent default
+workspace**: a user with exactly one workspace must still send the header.
 
 ### 1.3 Authentication
 
@@ -63,9 +62,13 @@ exactly one workspace may omit it and the server resolves that workspace.
   7 days, single-use rotation). Logout, password change, and "revoke all
   sessions" invalidate refresh tokens server-side (stored as SHA-256
   hashes with expiry). A revoked token returns `401`.
-- **CSRF:** cookie-authenticated state-changing requests require the
-  `X-CSRF-Token` header (double-submit cookie `cco_csrf`), except
-  Bearer-authenticated calls. Missing/invalid CSRF → `403 CSRF_ERROR`.
+- **CSRF:** cookie-authenticated state-changing requests are checked
+  against the `Origin`/`Referer` header, which must match `CLIENT_URL`
+  (see `SECURITY.md`). There is **no double-submit CSRF token** in Phase 1
+  — no `cco_csrf` cookie is set and no `X-CSRF-Token` header is required.
+  Requests with no `Origin`/`Referer` (curl, mobile, server-to-server)
+  are allowed; a *mismatched* origin returns `403 CSRF_ERROR`.
+  Bearer-authenticated calls are exempt (no ambient credentials).
 - **Public routes (no auth):** `POST /auth/register`, `POST /auth/login`,
   `POST /auth/forgot-password`, `POST /auth/reset-password`,
   `POST /webhooks/*` (signature-verified instead — §12), `GET /health`.
@@ -168,7 +171,7 @@ forgot-password (the workspace is created / resolved by the call).
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | Public | `{ name, email, password, workspaceName, currency?, timezone?, language? }` | `{ user, workspace, membership }`, sets `cco_token` + `cco_refresh` cookies | Creates user + workspace + Owner membership atomically. `password` min 8 chars, 1 letter + 1 digit. `workspaceName` required. `currency` defaults `MAD`, `timezone` defaults `Africa/Casablanca`. |
+| POST | `/auth/register` | Public | `{ name, email, password, workspaceName, currency?, timezone?, locale? }` | `{ user, workspace, membership }`, sets `cco_token` + `cco_refresh` cookies | Creates user + workspace + Owner membership in a single call (sequential creates, not a DB transaction). `password` min 8 chars, 1 letter + 1 digit. `workspaceName` required. `currency` defaults `MAD`, `timezone` defaults `Africa/Casablanca`, `locale` defaults `fr`. Phase 1 has no email verification: the user is created with `status: "active"` (see §15). |
 | POST | `/auth/login` | Public | `{ email, password }` | `{ user, workspaces: [{ workspaceId, name, role }] }`, sets cookies | Generic error on failure — never reveals whether the email exists. Rate-limited (§1.7). |
 | POST | `/auth/logout` | Auth | — | `{ "revoked": true }`, clears cookies | Revokes the refresh token server-side. |
 | POST | `/auth/refresh` | Refresh cookie | — (cookie `cco_refresh`) | `{ "refreshed": true }`, rotates both cookies | Single-use rotation; reuse of an old refresh token revokes the whole session family. |
@@ -186,13 +189,13 @@ forgot-password (the workspace is created / resolved by the call).
 // POST /api/v1/auth/register
 { "name": "Abdelwahab Darifi", "email": "owner@example.ma",
   "password": "••••••••", "workspaceName": "BaloBali",
-  "currency": "MAD", "timezone": "Africa/Casablanca", "language": "fr" }
+  "currency": "MAD", "timezone": "Africa/Casablanca", "locale": "fr" }
 
 // 201
 { "success": true,
   "data": {
     "user": { "id": "u_01…", "name": "Abdelwahab Darifi", "email": "owner@example.ma" },
-    "workspace": { "id": "ws_01…", "name": "BaloBali", "currency": "MAD", "timezone": "Africa/Casablanca" },
+    "workspace": { "id": "ws_01…", "name": "BaloBali", "defaultCurrency": "MAD", "timezone": "Africa/Casablanca" },
     "membership": { "role": "owner" } },
   "meta": {}, "error": null }
 ```
@@ -207,10 +210,11 @@ forgot-password (the workspace is created / resolved by the call).
 | 400 | `WORKSPACE_REQUIRED` | A workspace-scoped call supplied no workspace and none could be resolved |
 | 401 | `UNAUTHENTICATED` | No / expired / revoked token; or webhook signature missing/invalid (§12) |
 | 403 | `FORBIDDEN` | Authenticated but not a member of the workspace, or role lacks the permission |
-| 403 | `CSRF_ERROR` | Missing/invalid CSRF token on a cookie-authenticated mutation |
+| 403 | `CSRF_ERROR` | `Origin`/`Referer` mismatch on a cookie-authenticated mutation (§1.3) |
 | 403 | `SUBSCRIPTION_LIMIT` | Workspace plan limit reached (orders, seats, messages, AI) — body names the limit and the plan |
 | 404 | `NOT_FOUND` | Resource does not exist in the caller's workspace |
 | 409 | `CONFLICT` | Duplicate unique value (e.g. `externalOrderId`, SKU, email); body names the field |
+| 410 | `CONFLICT` | Invitation expired (accept-invite only); the invite is marked `expired` |
 | 409 | `INVALID_TRANSITION` | Order status transition is not allowed (§6.3 of PRD); body includes `from`, `to`, `allowed[]` |
 | 409 | `INSUFFICIENT_STOCK` | Order qty exceeds available stock when stock enforcement is on |
 | 422 | `UNPROCESSABLE` | Semantically invalid but well-formed (e.g. client `codAmount` disagrees with server computation; cost missing on a variant being sold) |
@@ -229,18 +233,20 @@ per workspace.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/workspaces` | Auth | — | `{ workspaces: [{ id, name, currency, timezone, language, role, plan }] }` | Only workspaces the user belongs to. |
-| POST | `/workspaces` | Auth | `{ name, currency?, timezone?, language? }` | `{ workspace, membership: { role: "owner" } }` | Creates a second workspace for the same user. |
-| GET | `/workspaces/:id` | Member | — | `{ workspace }` | Includes settings summary. |
-| PATCH | `/workspaces/:id` | Owner, Admin | `{ name?, currency?, timezone?, language?, packagingCost?, codOverdueDays?, adAllocationMode?, whatsappLanguage?, lowStockBehaviour? }` | `{ workspace }` | Money-affecting changes (packaging cost, allocation mode, currency) are Owner/Admin-only and written to AuditLogs. |
-| DELETE | `/workspaces/:id` | Owner | `{ confirmation: "<workspace name>" }` | `{ "deleted": true }` | Starts the data-deletion workflow (PRD §13.3): anonymises/exports first, deletes after the stated period; the call itself only schedules it and returns the scheduled date. |
-| GET | `/workspaces/:id/members` | Manager+ | `?page&limit` | `{ members: [{ userId, name, email, role, joinedAt, invitedBy }] }` | |
-| POST | `/workspaces/:id/members/invite` | Owner, Admin | `{ email, role }` (`role` ∈ admin/manager/operator/viewer) | `{ invitation: { id, email, role, expiresAt } }` | Invitation is single-workspace, expires in 7 days. Email sending depends on a configured email provider (§2). |
-| POST | `/workspaces/:id/members/accept` | Auth (invited email) | `{ invitationId }` or `{ token }` | `{ membership }` | Creates the membership; an expired/used invitation → `410`/`409`. |
+| GET | `/workspaces` | Auth | — | `{ workspaces: [{ id, name, slug, status, defaultCurrency, locale, timezone, role, ... }] }` | Only workspaces the user belongs to. `POST /auth/login` and `GET /auth/me` return the slim shape `[{ workspaceId, name, role }]` instead. |
+| POST | `/workspaces` | Auth | `{ name, currency?, timezone?, locale? }` | `{ workspace, membership: { role: "owner" } }` | Creates a second workspace for the same user. |
+| GET | `/workspaces/:id` | Member | — | `{ workspace }` | Includes settings summary. A non-member gets `403 FORBIDDEN`, never `404`; the `:id` must also match the `x-workspace-id` header or the call is `403`. |
+| PATCH | `/workspaces/:id` | Owner | `{ name?, locale?, timezone?, contactEmail?, contactPhone?, settings? }` | `{ workspace }` | **Owner only** in Phase 1 — the §6.3 matrix in `SYSTEM_ARCHITECTURE.md` (Manage workspace = Owner) takes precedence over earlier drafts of this table that said Owner/Admin. Money-affecting changes are written to AuditLogs. `currency` is not updatable in Phase 1 (set at creation). |
+| DELETE | `/workspaces/:id` | Owner | `{ confirmation: "<workspace name>" }` | `{ "deleted": true }` | **Not implemented in Phase 1** — starts the data-deletion workflow (PRD §13.3): anonymises/exports first, deletes after the stated period; the call itself only schedules it and returns the scheduled date. |
+| GET | `/workspaces/:id/members` | Manager+ | `?page&limit` | `{ members: [{ userId, name, email, role, joinedAt, invitedBy }] }`, `meta: { page, limit, total, totalPages, hasNext, hasPrev }` | Paginated; `meta.total` is the member count. |
+| POST | `/workspaces/:id/members` | Owner, Admin | `{ email, role }` (`role` ∈ admin/manager/operator/viewer) | `{ invitation: { id, email, role, expiresAt, token } }` | Canonical invite endpoint; the alias `POST /workspaces/:id/members/invite` serves the same handler. Invitation is single-workspace, expires in 7 days. **Phase 1 has no email provider, so the raw `token` is returned to the inviter**, who shares the invite link (`/invite/:token`); in production it must be emailed instead. |
+| POST | `/workspaces/:id/members/invite` | Owner, Admin | `{ email, role }` | `{ invitation: { id, email, role, expiresAt, token } }` | Alias for `POST /workspaces/:id/members` (same handler). |
+| POST | `/workspaces/:id/members/accept` | Auth (invited email) | `{ token }` | `{ membership }` | Creates the membership; an expired invitation → `410` (code `CONFLICT`), an already-accepted one → `409`, an invite for another email → `403`. |
+| POST | `/invites/:token/accept` | Auth (invited email) | — (token in path) | `{ membership }` | Same handler as the workspace-scoped accept; for emailed links. |
 | PATCH | `/workspaces/:id/members/:userId` | Owner, Admin | `{ role }` | `{ membership }` | Cannot demote the last Owner; cannot change own role to a lower one if last Owner. |
 | DELETE | `/workspaces/:id/members/:userId` | Owner, Admin | — | `{ "removed": true }` | Immediate loss of access; logged. Cannot remove the last Owner. |
-| GET | `/workspaces/:id/export` | Owner, Admin | `?format=json` | File download (JSON) | Full workspace data export (PRD §13.3). Logged. |
-| POST | `/workspaces/:id/settings` | Owner, Admin | Settings object (same fields as PATCH, plus notification prefs) | `{ workspace }` | Alias for PATCH where a full settings object is easier for the client. |
+| GET | `/workspaces/:id/export` | Owner, Admin | `?format=json` | File download (JSON) | **Not implemented in Phase 1.** Full workspace data export (PRD §13.3). Logged. |
+| POST | `/workspaces/:id/settings` | Owner, Admin | Settings object (same fields as PATCH, plus notification prefs) | `{ workspace }` | **Not implemented in Phase 1.** Alias for PATCH where a full settings object is easier for the client. |
 
 ---
 
@@ -252,11 +258,11 @@ workspace + store.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/stores` | Member | `?page&limit` | `{ stores: [{ id, name, source, defaultCarrierId, isActive }] }` | Workspace-scoped. |
-| POST | `/stores` | Manager+ | `{ name, source, defaultCarrierId?, isActive? }` | `{ store }` | `source` ∈ `web, youcan, shopify, whatsapp, phone, instagram, manual`. |
+| GET | `/stores` | Member | `?page&limit` | `{ stores: [{ id, name, slug, type, url, currency, isDefault, status }] }`, `meta` | Workspace-scoped; paginated. Every role can read. |
+| POST | `/stores` | Owner, Admin | `{ name, type?, url?, currency?, isDefault? }` | `{ store }` | **Owner/Admin only** (Manager → `403`, per the §6.3 matrix — not Manager+). `type` ∈ `website, youcan, shopify, instagram, whatsapp, manual, other` (default `website`); `currency` is `MAD` only in Phase 1. The first store in a workspace becomes the default. |
 | GET | `/stores/:id` | Member | — | `{ store }` | |
-| PATCH | `/stores/:id` | Manager+ | `{ name?, defaultCarrierId?, isActive? }` | `{ store }` | |
-| DELETE | `/stores/:id` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference the store; deactivate instead. |
+| PATCH | `/stores/:id` | Owner, Admin | `{ name?, type?, url?, isDefault?, status? }` | `{ store }` | `status` ∈ `active, archived`. |
+| DELETE | `/stores/:id` | Owner, Admin | — | `{ "deleted": true }` | Soft delete (sets `deletedAt`, archives the store). No order-reference check in Phase 1 — orders do not exist yet. |
 
 ---
 
@@ -732,9 +738,9 @@ endpoints return the configured plan honestly and mark payment as
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/audit-logs` | Manager+ | `?page&limit&action&entity&userId&startDate&endDate` | `{ logs: [{ id, userId, actorName, action, entity, entityId, details, createdAt }] }` | Append-only. Actions include auth events, role changes, `delivered`/`returned`/`cancelled` transitions, financial config changes, expense/payout creation, exports, integration connect/disconnect, customer merges. |
-| GET | `/settings` | Member | — | `{ settings }` | Workspace settings (currency, timezone, language, packaging cost, COD overdue days, ad-allocation mode, notification prefs). |
-| PATCH | `/settings` | Owner, Admin | Settings object | `{ settings }` | Money-affecting changes are logged (same rule as §4). |
+| GET | `/audit-logs` | Owner, Admin | `?page&limit&action&entityType` | `{ logs: [{ id, workspaceId, actorId, actorName, actorEmail, action, entityType, entityId, before, after, ip, createdAt }] }`, `meta` | **Owner/Admin only** — the §6.3 matrix (audit read = Owner/Admin) takes precedence over earlier drafts that said Manager+. Append-only; no update/delete API. Filters are `action` and `entityType` only in Phase 1. Actions include auth events, role changes, `delivered`/`returned`/`cancelled` transitions, financial config changes, expense/payout creation, exports, integration connect/disconnect, customer merges. |
+| GET | `/settings` | Member | — | `{ settings }` | **Not implemented in Phase 1** — workspace settings are read via `GET /workspaces/:id` (§4). Workspace settings (currency, timezone, language, packaging cost, COD overdue days, ad-allocation mode, notification prefs). |
+| PATCH | `/settings` | Owner, Admin | Settings object | `{ settings }` | **Not implemented in Phase 1** — use `PATCH /workspaces/:id` (§4, Owner only). Money-affecting changes are logged (same rule as §4). |
 
 ---
 
@@ -800,3 +806,50 @@ endpoints return the configured plan honestly and mark payment as
 - BaloBali order shape (`balobali-apk/abaya-app/server/src/models/Order.js`)
   is the migration baseline for §8: same customer/items/totals concepts,
   generalised to multi-tenant, cost-snapshotted, event-sourced orders.
+
+---
+
+## 15. Phase 1 implementation notes (2026-12-09)
+
+What Phase 1 actually built, where it differs from the Phase 0 draft above.
+The in-place corrections in §§1–5 and §12.6 are the normative contract;
+this section is the summary of why they changed.
+
+- **Field naming is `locale`, not `language`.** Register, create-workspace
+  and update-workspace accept `locale` (`en`/`fr`/`ar`); the draft's
+  `language` field is silently stripped by Zod validation, so a client
+  sending `language` gets the default locale instead of an error.
+  Workspace records expose `defaultCurrency` (not `currency`) and `locale`.
+- **Workspace scoping is header-only.** Only `x-workspace-id` is honoured;
+  query/body `workspaceId` values are ignored and there is no silent
+  default workspace (missing header → `400 WORKSPACE_REQUIRED`).
+- **CSRF is an Origin/Referer check, not a double-submit token.**
+  No `cco_csrf` cookie is set; `X-CSRF-Token` is not required (§1.3).
+- **Register creates the user `active`, in one call but not one
+  transaction.** Phase 1 has no email verification, so `status` is
+  `active` on registration (the schema default `pending_verification` is
+  reserved for a future verification flow). The workspace + Owner
+  membership are created sequentially after the user — a failure between
+  the creates leaves a user without a workspace; there is no compensating
+  rollback in Phase 1.
+- **Permission-matrix precedence.** Where this document's draft tables
+  disagreed with `SYSTEM_ARCHITECTURE.md` §6.3, the matrix wins:
+  PATCH workspace is Owner-only; create/update store is Owner/Admin
+  (Manager → 403); audit-log read is Owner/Admin (Manager → 403).
+- **Members list is paginated with `meta`.** `GET /workspaces/:id/members`
+  honours `?page&limit` and returns `meta.total` like the stores and
+  audit-log lists.
+- **Invites.** Canonical endpoint `POST /workspaces/:id/members`
+  (alias `POST /workspaces/:id/members/invite`); accept is
+  `POST /workspaces/:id/members/accept { token }` or
+  `POST /invites/:token/accept`. Accept takes `{ token }` only — there is
+  no `invitationId` variant. Expired invite → `410` with code `CONFLICT`;
+  already accepted → `409`; invite for another email → `403`. Phase 1 has
+  no email provider, so the raw invite `token` is returned to the inviter
+  and the invitee accepts via the `/invite/:token` link.
+- **Not implemented in Phase 1** (documented in §§4, 12.6, not built):
+  `DELETE /workspaces/:id`, `GET /workspaces/:id/export`,
+  `POST /workspaces/:id/settings`, `GET/PATCH /settings`.
+- **Test infra.** Tests run against `mongodb-memory-server` with one
+  database per Vitest worker under `apps/server/.test-dbs/` (created and
+  removed per run); no test touches Atlas or a shared database.

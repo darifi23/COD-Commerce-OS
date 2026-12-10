@@ -1,1 +1,26 @@
-{"description":"COD Commerce OS — multi-tenant SaaS for Cash on Delivery e-commerce merchants in Morocco. Phase 0: docs + skeleton only.","engines":{"node":">=20"},"name":"cod-commerce-os","private":true,"scripts":{"build":"echo 'Phase 1 not yet implemented — nothing to build yet.' >&2; exit 1","build:client":"echo 'Phase 1 not yet implemented — client build not configured yet.' >&2; exit 1","dev":"echo 'Phase 1 not yet implemented — no dev servers configured yet. See docs/DEVELOPMENT_ROADMAP.md.' >&2; exit 1","dev:client":"echo 'Phase 1 not yet implemented — client dev server not configured yet.' >&2; exit 1","dev:server":"echo 'Phase 1 not yet implemented — server dev server not configured yet.' >&2; exit 1","install:all":"npm install && npm --prefix apps/server install && npm --prefix apps/client install","lint":"echo 'Phase 1 not yet implemented — no linter configured yet.' >&2; exit 1","test":"echo 'Phase 1 not yet implemented — no test suites exist yet. See docs/TESTING_STRATEGY.md.' >&2; exit 1","test:server":"echo 'Phase 1 not yet implemented — no server tests exist yet.' >&2; exit 1"},"type":"module","version":"0.0.0","workspaces":["apps/*"]}
+{
+  "name": "cod-commerce-os",
+  "version": "0.1.0",
+  "private": true,
+  "description": "COD Commerce OS — multi-tenant SaaS for Cash on Delivery e-commerce merchants in Morocco. Phase 1: auth, workspaces, roles, tenancy, audit.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --prefix apps/server run dev",
+    "dev:server": "npm --prefix apps/server run dev",
+    "dev:client": "echo 'Client is Phase 1 task 1.10 — not yet implemented by the backend track.' >&2; exit 1",
+    "start": "npm --prefix apps/server run start",
+    "build": "npm --prefix apps/server run build",
+    "build:client": "echo 'Client is Phase 1 task 1.10 — not yet implemented by the backend track.' >&2; exit 1",
+    "test": "npm --prefix apps/server run test",
+    "test:server": "npm --prefix apps/server run test",
+    "lint": "npm --prefix apps/server run lint && npx prettier --check \"packages/shared/src/**/*.js\"",
+    "install:all": "npm install && npm --prefix apps/server install && npm --prefix apps/client install"
+  }
+}

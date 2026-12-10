@@ -125,7 +125,7 @@ a separate collection (§3). **Not tenant-owned** (no `workspaceId`).
 | `locale` | String, enum `['en','fr','ar']` | default `'fr'` | UI locale; Morocco-first default is French, user-changeable |
 | `timezone` | String | default `'Africa/Casablanca'` | IANA timezone |
 | `role` | String, enum `['user','admin']` | default `'user'` | **Platform** role only (support/super-admin). Tenant permissions come from `WorkspaceMembers.role` (§3) — never use this field to authorise tenant data |
-| `status` | String, enum `['active','suspended','pending_verification']` | default `'pending_verification'` | `suspended` blocks login everywhere |
+| `status` | String, enum `['active','suspended','pending_verification']` | default `'pending_verification'` | `suspended` blocks login everywhere. **Phase 1 deviation:** register sets `status: 'active'` — there is no email-verification flow yet, so `pending_verification` is reserved for a future verification flow (see Appendix C). |
 | `emailVerifiedAt` | Date | default `null` | |
 | `lastLoginAt` | Date | default `null` | |
 | `passwordChangedAt` | Date | default `null` | Invalidates JWTs issued before it (refresh-token rotation check) |
@@ -202,6 +202,31 @@ user per workspace); `{ userId: 1, createdAt: 1 }` (finding a user's workspaces)
 **Decisions / risks:** there must always be ≥ 1 active `owner` per workspace —
 enforced in the service (removing/demoting the last owner is rejected).
 `role` changes are audited (`AuditLogs`).
+
+---
+
+### 3.1 WorkspaceInvitations
+
+Added in Phase 1 (not in the Phase 0 draft). One row per invite; accepting it
+creates the `WorkspaceMember` (§3). **Tenant-owned** (`workspaceId`).
+
+| Field | Type | Required / Default | Notes |
+|---|---|---|---|
+| `workspaceId` | ObjectId → `Workspace` | required | Single-workspace invite — the invitee joins this workspace only |
+| `email` | String, lowercase, trim | required | The invitee's email; accept requires the signed-in user's email to match (case-insensitive) |
+| `role` | String, enum `['admin','manager','operator','viewer']` | required | `owner` is not invitable — a workspace has one Owner |
+| `tokenHash` | String | required | SHA-256 of the raw token; the raw token is **never stored or logged**. Returned to the inviter once at creation (Phase 1 has no email provider); in production it must be emailed instead |
+| `status` | String, enum `['pending','accepted','expired','revoked']` | default `'pending'` | Accepting sets `accepted`; an accept attempt past `expiresAt` flips it to `expired` and returns `410` |
+| `expiresAt` | Date | required | Creation + 7 days |
+| `invitedBy` | ObjectId → `User` | required | |
+| `acceptedBy` / `acceptedAt` | ObjectId / Date | default `null` | Set on accept |
+
+**Indexes:** `{ tokenHash: 1 }` unique (accept lookup); `{ workspaceId: 1, email: 1, status: 1 }` (one pending invite per email per workspace — re-inviting while one is pending is rejected with `409`).
+
+**Decisions / risks:** the token is the only secret in the flow — anyone with
+the link can accept *as the invited email*, so the link must only reach the
+invitee. Tokens are single-use: a second accept returns `409`. No email is
+sent in Phase 1; the inviter shares the `/invite/:token` link manually.
 
 ---
 
@@ -1081,3 +1106,35 @@ Supporting collections required by other master-prompt sections: StockMovements
   amendment note here — these are the decisions that are expensive to reverse.
 - Next step: `API_DOCUMENTATION.md` (contracts for every route in
   `SYSTEM_ARCHITECTURE.md` §8.3) and `DEVELOPMENT_ROADMAP.md` (Phase 1 checklist).
+
+---
+
+## Appendix C — Phase 1 implementation notes (2026-12-09)
+
+What Phase 1 actually built, where it differs from the Phase 0 draft above.
+
+- **New collection: `WorkspaceInvitation`** (§3.1). SHA-256-hashed token,
+  7-day expiry, statuses `pending`/`accepted`/`expired`/`revoked`. The raw
+  token is returned to the inviter at creation because no email provider is
+  configured in Phase 1.
+- **Users `status` is `active` on registration.** The schema default
+  `pending_verification` is reserved for a future email-verification flow;
+  Phase 1 has none, so `register` sets `active` explicitly (§1).
+- **Stores `type` is the channel enum** (`website`/`youcan`/`shopify`/
+  `instagram`/`whatsapp`/`manual`/`other`, default `website`). The API
+  docs' draft `source` field (`web`, `phone`, …) does not exist — clients
+  send `type`. Store `currency` is `MAD` only in Phase 1; the first store
+  in a workspace becomes the default.
+- **Members list is paginated.** `listMembers` honours `page`/`limit` and
+  returns `meta.total`, like the stores and audit-log lists.
+- **AuditLogs are read by Owner/Admin only** (§23 already states this;
+  the API docs' draft "Manager+" was corrected to match).
+- **Test infra.** Server tests run against `mongodb-memory-server` with
+  one database per Vitest worker under `apps/server/.test-dbs/` (created
+  and removed per run). The system temp dir is a 512 MB tmpfs on this VM,
+  so test data lives under the repo instead (150 GB disk). No test touches
+  Atlas, a shared database, or another test's data; every test file gets a
+  fresh database.
+- **Collections actually exercised in Phase 1:** Users, Workspaces,
+  WorkspaceMembers, WorkspaceInvitations, Stores, AuditLogs. The remaining
+  collections (§§5–22) are schema-only until their phases land.

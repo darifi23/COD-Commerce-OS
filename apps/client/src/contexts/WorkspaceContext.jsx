@@ -1,0 +1,122 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useAuth } from './AuthContext'
+import { setWorkspaceId as setApiWorkspaceId } from '../services/api'
+import { workspaceService } from '../services/workspaces'
+import { queryClient } from '../lib/queryClient'
+
+// Workspace (tenant) state. The active workspace id is the ONLY tenant
+// identifier kept client-side (localStorage, 'cco.workspaceId') — it is
+// not a credential; the server re-verifies membership on every request
+// and rejects tenant-scoped calls without a resolvable workspace
+// (NO_WORKSPACE / NOT_A_MEMBER). No silent default workspace.
+const WorkspaceContext = createContext({
+  workspaces: [],
+  currentWorkspaceId: null,
+  currentWorkspace: null,
+  workspaceDetail: null,
+  workspaceLoading: false,
+  role: null,
+  hasWorkspace: false,
+  canManageTeam: false,
+  canManageSettings: false,
+  setWorkspace: () => {},
+})
+
+const STORAGE_KEY = 'cco.workspaceId'
+
+function storedWorkspaceId() {
+  try {
+    return localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function WorkspaceProvider({ children }) {
+  const { user, workspaces } = useAuth()
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState(storedWorkspaceId)
+
+  const currentWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === currentWorkspaceId) || null,
+    [workspaces, currentWorkspaceId],
+  )
+
+  // If the stored workspace is not one the user belongs to (removed,
+  // or a stale id from another account), fall back to the first workspace
+  // the user actually belongs to — never to an arbitrary workspace.
+  useEffect(() => {
+    if (!user) {
+      if (currentWorkspaceId) setCurrentWorkspaceId(null)
+      return
+    }
+    if (workspaces.length === 0) {
+      if (currentWorkspaceId) setCurrentWorkspaceId(null)
+      return
+    }
+    if (!currentWorkspaceId || !workspaces.some((w) => w.id === currentWorkspaceId)) {
+      setCurrentWorkspaceId(workspaces[0].id)
+    }
+  }, [user, workspaces, currentWorkspaceId])
+
+  // Keep the API client's x-workspace-id header in sync.
+  useEffect(() => {
+    setApiWorkspaceId(currentWorkspaceId)
+  }, [currentWorkspaceId])
+
+  const setWorkspace = useCallback((id) => {
+    setCurrentWorkspaceId(id || null)
+    // Tenant data must never leak across a switch: drop cached queries.
+    queryClient.invalidateQueries()
+  }, [])
+
+  // Full workspace record (settings summary) for the active workspace.
+  const { data: workspaceDetail, isLoading: workspaceLoading } = useQuery({
+    queryKey: ['workspace', currentWorkspaceId],
+    queryFn: () => workspaceService.get(currentWorkspaceId),
+    enabled: Boolean(user && currentWorkspaceId),
+    staleTime: 60 * 1000,
+  })
+
+  const detail = workspaceDetail?.workspace || workspaceDetail || null
+  const role = (currentWorkspace?.role || '').toLowerCase() || null
+  // PATCH /workspaces/:id requires `workspace:manage`, which the §6.3
+  // matrix grants to Owner only (Admin gets 403 from the backend), so only
+  // the Owner sees the editable settings form. Team management is
+  // Owner/Admin (`team:manage`).
+  const canManageTeam = role === 'owner' || role === 'admin'
+  const canManageSettings = role === 'owner'
+
+  const value = useMemo(
+    () => ({
+      workspaces,
+      currentWorkspaceId,
+      currentWorkspace: detail
+        ? { ...currentWorkspace, ...detail, id: detail.id || currentWorkspace?.id }
+        : currentWorkspace,
+      workspaceDetail: detail,
+      workspaceLoading,
+      role,
+      hasWorkspace: Boolean(currentWorkspaceId && currentWorkspace),
+      canManageTeam,
+      canManageSettings,
+      setWorkspace,
+    }),
+    [
+      workspaces,
+      currentWorkspaceId,
+      currentWorkspace,
+      detail,
+      workspaceLoading,
+      role,
+      canManageTeam,
+      canManageSettings,
+      setWorkspace,
+    ],
+  )
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
+}
+
+export function useWorkspace() {
+  return useContext(WorkspaceContext)
+}

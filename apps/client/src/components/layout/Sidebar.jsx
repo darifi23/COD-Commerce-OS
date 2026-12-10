@@ -1,0 +1,104 @@
+import { NavLink } from 'react-router-dom'
+import { ChevronsLeft, LayoutDashboard, Settings, Users, X } from 'lucide-react'
+import { useLanguage } from '../../i18n/LanguageContext'
+import { cn } from '../../lib/utils'
+
+// Phase 1 navigation only: Dashboard, Team, Settings.
+// Orders / Products / Finance pages do not exist yet (Phases 2–3) and are
+// deliberately NOT listed — no fake links to unbuilt pages.
+const NAV_ITEMS = [
+  { to: '/dashboard', key: 'nav.dashboard', icon: LayoutDashboard },
+  { to: '/team', key: 'nav.team', icon: Users },
+  { to: '/settings', key: 'nav.settings', icon: Settings },
+]
+
+function NavContent({ collapsed, onNavigate }) {
+  const { t } = useLanguage()
+  return (
+    <nav className="mt-4 space-y-1 px-2" aria-label="Main">
+      {NAV_ITEMS.map(({ to, key, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          onClick={onNavigate}
+          title={collapsed ? t(key) : undefined}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+              isActive
+                ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-ink-800 dark:hover:text-slate-100',
+              collapsed && 'justify-center px-0',
+            )
+          }
+        >
+          <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {!collapsed && <span>{t(key)}</span>}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
+  const { t } = useLanguage()
+
+  return (
+    <>
+      {/* Mobile drawer */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
+          <div className="absolute inset-0 bg-black/50" onClick={onCloseMobile} aria-hidden="true" />
+          <aside className="absolute inset-y-0 start-0 w-64 bg-white shadow-xl dark:bg-ink-900">
+            <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-ink-700">
+              <span className="text-base font-bold text-slate-900 dark:text-white">{t('app.name')}</span>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-ink-800"
+                aria-label={t('nav.closeMenu')}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <NavContent collapsed={false} onNavigate={onCloseMobile} />
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Desktop sidebar */}
+      <aside
+        className={cn(
+          'fixed inset-y-0 start-0 z-30 hidden flex-col border-e border-slate-200 bg-white transition-all duration-200 lg:flex',
+          'dark:border-ink-700 dark:bg-ink-900',
+          collapsed ? 'w-16' : 'w-64',
+        )}
+      >
+        <div className={cn('flex h-14 items-center border-b border-slate-200 px-4 dark:border-ink-700', collapsed && 'justify-center px-0')}>
+          {!collapsed && <span className="truncate text-base font-bold text-slate-900 dark:text-white">{t('app.name')}</span>}
+          {collapsed && (
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white" aria-hidden="true">
+              C
+            </span>
+          )}
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          <NavContent collapsed={collapsed} />
+        </div>
+        <div className="border-t border-slate-200 p-2 dark:border-ink-700">
+          <button
+            type="button"
+            onClick={onToggle}
+            className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-ink-800"
+            aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+          >
+            <ChevronsLeft className={cn('h-4 w-4 transition-transform', collapsed && 'rotate-180 rtl:-rotate-180')} aria-hidden="true" />
+            {!collapsed && <span>{t('nav.menu')}</span>}
+          </button>
+        </div>
+      </aside>
+    </>
+  )
+}
+
+export default Sidebar

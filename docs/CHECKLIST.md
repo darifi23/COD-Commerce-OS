@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-09 (Phase 0 complete; Phases 1–6 not started).
+> Last updated: 2026-12-09 (Phase 1 complete; Phases 2–6 not started).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -30,18 +30,18 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 1.1 Tooling: ESLint + Prettier, Vite + Tailwind config, shared response/error helpers | Not started | Full-Stack Engineer | |
-| 1.2 Database connection + env-validated config module | Not started | Backend Engineer | Blocks 1.3 |
-| 1.3 Schemas: User, Workspace, WorkspaceMember, Store, AuditLog | Not started | Database Architect | Depends on 1.2 |
-| 1.4 Auth: register/login/logout, bcryptjs, HTTP-only JWT cookies, password reset, session revocation | Not started | Backend Engineer | |
-| 1.5 Workspaces: create, invite/join members, switch workspace | Not started | Backend Engineer | Depends on 1.3, 1.4 |
-| 1.6 Roles & permissions: Owner/Admin/Manager/Operator/Viewer, middleware + service enforcement, matrix doc | Not started | Backend Engineer | |
-| 1.7 Tenant isolation + isolation test suite | Not started | Backend Engineer + QA Engineer | Highest-priority tests |
-| 1.8 Centralised errors, /api/v1/ envelope, Zod validation, rate limiting, headers, CORS | Not started | Backend Engineer | |
-| 1.9 Audit logging for sensitive operations | Not started | Backend Engineer | Depends on 1.3 |
-| 1.10 Frontend: auth pages, onboarding, app shell, shared UI system, i18n EN/FR/AR + RTL, TanStack Query | Not started | Frontend Engineer | Depends on 1.4, 1.5 |
-| 1.11 Docs: SYSTEM_ARCHITECTURE.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, PRODUCT_REQUIREMENTS.md | Not started | Architect | Written as Phase 1 lands |
-| Phase 1 exit gate: isolation + permission tests green, auth E2E verified, docs merged | Not started | Architect | Gate — no Phase 2 before this |
+| 1.1 Tooling: ESLint + Prettier, Vite + Tailwind config, shared response/error helpers | Done | Full-Stack Engineer | Server 76/76 tests, client build + lint clean 2026-12-09 |
+| 1.2 Database connection + env-validated config module | Done | Backend Engineer | Env-validated config; test env uses mongodb-memory-server, no Atlas |
+| 1.3 Schemas: User, Workspace, WorkspaceMember, Store, AuditLog | Done | Database Architect | + WorkspaceInvitation (SHA-256 token, 7-day expiry); see DATABASE_SCHEMA.md §3.1 |
+| 1.4 Auth: register/login/logout, bcryptjs, HTTP-only JWT cookies, password reset, session revocation | Done | Backend Engineer | Register sets status active (no email verification in Phase 1); reset token in response only in test env |
+| 1.5 Workspaces: create, invite/join members, switch workspace | Done | Backend Engineer | Canonical POST /members + /members/invite alias; accept via /members/accept and /invites/:token/accept; expired → 410 |
+| 1.6 Roles & permissions: Owner/Admin/Manager/Operator/Viewer, middleware + service enforcement, matrix doc | Done | Backend Engineer | Matrix §6.3 is authoritative: PATCH workspace Owner-only, stores Owner/Admin, audit read Owner/Admin |
+| 1.7 Tenant isolation + isolation test suite | Done | Backend Engineer + QA Engineer | Header-only x-workspace-id, missing → 400, non-member → 403; live curl E2E verified 2026-12-09 |
+| 1.8 Centralised errors, /api/v1/ envelope, Zod validation, rate limiting, headers, CORS | Done | Backend Engineer | CSRF is Origin/Referer check, not double-submit token (see API docs §1.3) |
+| 1.9 Audit logging for sensitive operations | Done | Backend Engineer | Append-only, Owner/Admin read; 7 audit tests green |
+| 1.10 Frontend: auth pages, onboarding, app shell, shared UI system, i18n EN/FR/AR + RTL, TanStack Query | Done | Frontend Engineer | + AcceptInvite page (/invite/:token); integration fixes 2026-12-09: register TDZ bug, locale/type field mapping, Owner-only settings gating |
+| 1.11 Docs: SYSTEM_ARCHITECTURE.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, PRODUCT_REQUIREMENTS.md | Done | Architect | Phase 1 implementation notes added to all three docs; API tables corrected to implemented behaviour (locale, header-only scope, Origin CSRF, matrix precedence, meta on members list, invite token, unimplemented endpoints marked) |
+| Phase 1 exit gate: isolation + permission tests green, auth E2E verified, docs merged | Done | Architect | 76/76 server tests (7 files); client build 4.3s + lint clean; live E2E (register→login→workspace→store→invite/accept→cross-workspace 403) verified 2026-12-09 on in-memory DB |
 
 ## Phase 2 — Core Operations
 

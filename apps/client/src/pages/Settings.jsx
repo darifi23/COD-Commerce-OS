@@ -1,0 +1,164 @@
+import { useEffect } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useWorkspace } from '../contexts/WorkspaceContext'
+import { useLanguage } from '../i18n/LanguageContext'
+import { workspaceService } from '../services/workspaces'
+import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, FormField, Input, Select, Spinner } from '../components/ui'
+import { apiErrorMessage } from '../lib/utils'
+
+const CURRENCIES = ['MAD', 'EUR', 'USD']
+const TIMEZONES = ['Africa/Casablanca', 'Europe/Paris', 'UTC']
+
+// Settings (Phase 1): read-only display of the real workspace record, with
+// edit enabled only for the Owner — PATCH /workspaces/:id requires
+// `workspace:manage`, which SYSTEM_ARCHITECTURE.md §6.3 grants to Owner
+// only (an Admin gets 403). The API has no workspace-currency update in
+// Phase 1, so currency is shown read-only; the form sends only the fields
+// the backend accepts (name, timezone, locale). Deletion is not offered:
+// it starts a data-deletion workflow that is out of this phase.
+export function Settings() {
+  const { currentWorkspace, currentWorkspaceId, workspaceDetail, workspaceLoading, role, canManageSettings } = useWorkspace()
+  const { t } = useLanguage()
+  const queryClient = useQueryClient()
+
+  const ws = workspaceDetail || currentWorkspace || {}
+
+  const schema = z.object({
+    name: z.string().min(2, t('validation.workspaceNameMin')),
+    currency: z.string().min(1),
+    timezone: z.string().min(1),
+    language: z.string().min(1),
+  })
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: ws.name || '',
+      // The workspace record carries `defaultCurrency` / `locale`
+      // (GET /workspaces/:id); `currency` / `language` only exist on the
+      // slim auth-list shape and are always undefined here.
+      currency: ws.defaultCurrency || ws.currency || 'MAD',
+      timezone: ws.timezone || 'Africa/Casablanca',
+      language: ws.locale || ws.language || 'en',
+    },
+  })
+
+  // Fill the form once the real workspace record arrives.
+  useEffect(() => {
+    if (ws.id || ws.name) {
+      reset({
+        name: ws.name || '',
+        currency: ws.defaultCurrency || ws.currency || 'MAD',
+        timezone: ws.timezone || 'Africa/Casablanca',
+        language: ws.locale || ws.language || 'en',
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws.id, ws.name, ws.defaultCurrency, ws.currency, ws.timezone, ws.locale, ws.language])
+
+  const updateMutation = useMutation({
+    // PATCH /workspaces/:id accepts name/timezone/locale only (the backend
+    // Zod schema strips the rest): currency is not updatable in Phase 1
+    // and `language` must be sent as `locale`, or the change is silently
+    // dropped.
+    mutationFn: (values) =>
+      workspaceService.update(currentWorkspaceId, {
+        name: values.name,
+        timezone: values.timezone,
+        locale: values.language,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', currentWorkspaceId] })
+      reset(undefined, { keepValues: true })
+    },
+  })
+
+  const onSubmit = (values) => updateMutation.mutate(values)
+  const errorMessage = updateMutation.isError ? apiErrorMessage(updateMutation.error, t('errors.serverError')) : ''
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="page-title">{t('settings.title')}</h1>
+        <p className="page-subtitle">{t('settings.subtitle')}</p>
+      </div>
+
+      {workspaceLoading ? (
+        <div className="flex justify-center py-12"><Spinner label={t('common.loading')} /></div>
+      ) : (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle>{t('settings.workspaceSettings')}</CardTitle>
+            <CardDescription>{canManageSettings ? t('settings.editHint') : t('settings.readOnlyHint')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              {errorMessage ? (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{errorMessage}</p>
+              ) : null}
+              {updateMutation.isSuccess ? (
+                <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">{t('settings.saved')}</p>
+              ) : null}
+              <FormField label={t('settings.name')} htmlFor="settings-name" error={errors.name?.message} required>
+                <Input id="settings-name" disabled={!canManageSettings} {...register('name')} />
+              </FormField>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <FormField label={t('settings.currency')} htmlFor="settings-currency" hint={t('settings.currencyLocked')}>
+                  <Select id="settings-currency" disabled {...register('currency')}>
+                    {CURRENCIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </Select>
+                </FormField>
+                <FormField label={t('settings.timezone')} htmlFor="settings-timezone">
+                  <Select id="settings-timezone" disabled={!canManageSettings} {...register('timezone')}>
+                    {TIMEZONES.map((tz) => (
+                      <option key={tz} value={tz}>{tz}</option>
+                    ))}
+                  </Select>
+                </FormField>
+                <FormField label={t('settings.language')} htmlFor="settings-language">
+                  <Select id="settings-language" disabled={!canManageSettings} {...register('language')}>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="ar">العربية</option>
+                  </Select>
+                </FormField>
+              </div>
+              <dl className="space-y-1 border-t border-slate-100 pt-4 text-sm dark:border-ink-800">
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('settings.plan')}</dt><dd className="font-medium">{ws.plan || '—'}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('settings.yourRole')}</dt><dd className="font-medium capitalize">{role ? t(`roles.${role}`) : '—'}</dd></div>
+              </dl>
+              {canManageSettings ? (
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={isSubmitting || !isDirty}>
+                    {isSubmitting ? <Spinner label={t('common.loading')} /> : t('settings.saveChanges')}
+                  </Button>
+                </div>
+              ) : null}
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="max-w-2xl">
+        <CardHeader>
+          <CardTitle>{t('settings.dangerZone')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('settings.dangerHint')}</p>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+export default Settings
