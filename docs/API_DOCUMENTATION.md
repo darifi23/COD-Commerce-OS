@@ -556,10 +556,10 @@ Base: `/api/v1/shipments`, `/api/v1/carriers`.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/carriers` | Member | — | `{ carriers: [{ id, name, code, adapter, status, supportsTracking, supportsCodSettlement }] }` | `adapter: "mock"` is labelled as such until a real carrier is configured (PRD §10.1). |
-| GET | `/carriers/:id` | Member | — | `{ carrier }` | |
-| POST | `/carriers` | Owner, Admin | `{ name, code, adapter, config? }` | `{ carrier }` | `config` holds adapter settings; secrets are stored encrypted and never returned. **Adapter-defined:** the config shape depends on the carrier; see §11. |
-| PATCH | `/carriers/:id` | Owner, Admin | `{ name?, isActive?, config? }` | `{ carrier }` | |
+| GET | `/carriers` | FINANCE_READ | — | `{ carriers: [{ id, name, carrierId, carrierName, source, orderCount, payoutCount }] }` | **Implemented in Phase 3 (see §11):** distinct carriers seen in payouts/orders — there is no Carrier model, no adapter/status fields, and no `GET /carriers/:id`, `POST` or `PATCH` yet (those need the Phase 4 carrier adapter). |
+| GET | `/carriers/:id` | — | — | — | **Not implemented in Phase 3** (no Carrier model). |
+| POST | `/carriers` | — | — | — | **Not implemented in Phase 3** (needs the Phase 4 carrier adapter). |
+| PATCH | `/carriers/:id` | — | — | — | **Not implemented in Phase 3.** |
 | POST | `/shipments` | Operator+ | `{ orderId, carrierId }` | `{ shipment, order }` (`201`) | Creates the shipment via the carrier adapter; moves order `ready_to_ship → shipped` in the same operation; writes an OrderEvent. If the carrier call fails, no shipment and no status change (`502 PROVIDER_ERROR`). |
 | GET | `/shipments` | Member | `?page&limit&status&carrierId&startDate&endDate` | `{ shipments: [...] }` | |
 | GET | `/shipments/:id` | Member | — | `{ shipment, events: [...] }` | |
@@ -579,6 +579,12 @@ Base: `/api/v1/shipments`, `/api/v1/carriers`.
 ```
 
 ### 9.2 Returns
+
+**Phase 3 status: the full Returns module below is NOT implemented.**
+The Phase 3 recording endpoint is `POST /finance/returns/:orderId`
+(§10.3) — it sets the order `returned`, zeroes collected revenue and
+costs return shipping exactly once, reversing any settlement. The full
+Return records, restock handling and exchanges below are Phase 5.
 
 Base: `/api/v1/returns`.
 
@@ -605,56 +611,86 @@ Base: `/api/v1/returns`.
 ## 10. Finance
 
 Base: `/api/v1/finance`. All money in centimes. All reports state their
-`basis` (`realised` / `expected` / `both`) and their period — a profit
-figure without a basis is not returned by these endpoints.
+`basis` (`delivered` — profit is computed on delivered revenue; settled
+revenue is reported separately and never mixed into profit) and their
+period — a profit figure without a basis is not returned by these
+endpoints.
+
+**Roles (implemented):** finance reads use `FINANCE_READ`
+(Owner/Admin/Manager/Viewer; Operator gets `403`) — not "Manager+" as
+the tables below originally said. Expense creation uses
+`FINANCE_MANAGE` (Owner/Admin/Manager). Payout creation, payout
+import and payout updates are **Owner/Admin only** (settling money is
+the highest-risk finance action). Finance settings PATCH is Owner/Admin
+only. The UI gates match: a Manager is never offered payout creation.
+
+**Money keys:** summary fields are `*Minor` (`expectedCodMinor`,
+`deliveredCodMinor`, `settledMinor`, `outstandingMinor`,
+`overdueMinor`), never the bare names in the old §10.5 example.
+There is no `settlementStatus` field anywhere: settlement is derived
+from an order's `paymentStatus` (`settled` only after a matched
+payout, `collected` while delivered COD waits for the carrier).
 
 ### 10.1 Expenses
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/finance/expenses` | Manager+ | `?page&limit&category&startDate&endDate` | `{ expenses: [...] }` | `category` ∈ `advertising, packaging, shipping, rent, salaries, tools, fees, other`. |
-| POST | `/finance/expenses` | Manager+ | `{ date, category, amount, note?, campaignRef?, receiptFileId? }` | `{ expense }` (`201`) | `amount` in centimes. Advertising expenses feed the allocation in §10.4. |
-| GET | `/finance/expenses/:id` | Manager+ | — | `{ expense }` | |
-| PATCH | `/finance/expenses/:id` | Owner, Admin | `{ date?, category?, amount?, note? }` | `{ expense }` | Edits are logged; the original is preserved via a reversal ledger entry, not overwritten. |
+| GET | `/finance/expenses` | FINANCE_READ | `?page&limit&category&startDate&endDate` | `{ expenses: [...] }` | `category` ∈ `advertising, packaging, shipping, return_shipping, fees, rent, salaries, software, tools, other`. `category` and `type` are the same enum; either spelling is accepted on write. |
+| POST | `/finance/expenses` | FINANCE_MANAGE | `{ date, category, amount, note?, campaignRef?, receiptFileId?, orderId? }` | `{ expense }` (`201`) | `amount` in centimes (or `amountMinor`). Advertising expenses feed the allocation in §10.4. Non-MAD `currency` is rejected, never silently treated as MAD. |
+| GET | `/finance/expenses/:id` | FINANCE_READ | — | `{ expense }` | Expense carries both `amount` and `amountMinor` (same value). |
+| PATCH | `/finance/expenses/:id` | Owner, Admin | `{ date?, category?, amount?, note? }` | `{ expense }` | Edits are logged; the original is preserved via a reversal ledger entry, not overwritten. A voided expense cannot be edited. |
 | DELETE | `/finance/expenses/:id` | Owner, Admin | — | `{ "deleted": true }` | Creates a reversal ledger entry; the expense is voided, not erased. |
+
+### 10.1b Finance settings
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/finance/settings` | FINANCE_READ | — | `{ settings }` | Workspace finance defaults: `adsAllocation` (default `per_delivered_order`), `packagingMinor` (500), `outboundShippingMinor` (2500), `returnShippingMinor` (2500), `feeFlatMinor` (0), `feePercentageBps` (0). |
+| PATCH | `/finance/settings` | Owner, Admin | `{ adsAllocation?, packagingMinor?, outboundShippingMinor?, returnShippingMinor?, feeFlatMinor?, feePercentageBps? }` | `{ settings }` | Change is audited (`finance.settings_changed`). |
 
 ### 10.2 Ledger
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/finance/ledger` | Manager+ | `?page&limit&type&orderId&startDate&endDate` | `{ entries: [...] }` | Append-only; no PATCH/DELETE endpoints exist by design. |
-| GET | `/finance/ledger/export` | Manager+ | Same filters + `format=csv` | CSV file download | For the accountant (PRD §9.7 F5). Logged. |
+| GET | `/finance/ledger` | FINANCE_READ | `?page&limit&type&orderId&startDate&endDate` | `{ entries: [...] }` | Append-only; no PATCH/DELETE endpoints exist by design. |
+| GET | `/finance/ledger/export` | FINANCE_READ | Same filters + `format=csv` | CSV file download | For the accountant (PRD §9.7 F5). Logged. |
 
-**Ledger entry shape:**
+**Ledger entry shape (implemented):**
 
 ```json
-{ "id": "led_01…", "orderId": "ord_01…", "carrierPayoutId": null,
-  "type": "cod_settled", "amount": 24900, "direction": "credit",
-  "status": "actual", "currency": "MAD",
+{ "id": "led_01…", "orderId": "ord_01…", "payoutId": null,
+  "type": "settled_cod", "amountMinor": 24900, "amount": 24900,
+  "direction": "credit", "status": "posted", "currency": "MAD",
   "source": "carrier_payout", "reference": "PAY-2026-12-09-01",
   "createdAt": "2026-12-09T16:00:00.000Z" }
 ```
+
+`type` ∈ `expected_cod, delivered_cod, settled_cod, product_cost,
+shipping_cost, packaging_cost, return_shipping_cost, advertising_cost,
+fee, other_expense, refund, adjustment`. Cost entries are negative,
+revenue/settlement entries positive (DATABASE_SCHEMA §18.1).
 
 ### 10.3 COD reconciliation and carrier payouts
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/finance/reconciliation` | Manager+ | `?startDate&endDate&carrierId&status` | See example §10.5 | Summary + outstanding + exceptions. |
-| GET | `/finance/carrier-payouts` | Manager+ | `?page&limit&carrierId&status&startDate&endDate` | `{ payouts: [...] }` | |
-| POST | `/finance/carrier-payouts` | Manager+ | `{ carrierId, payoutReference, payoutDate, totalAmount, allocations: [{ orderId, amount }] }` | `{ payout }` (`201`) | Creates `cod_settled` entries; updates each order's `settlementStatus` (`awaiting_settlement → partially_settled → settled`). Sum of allocations must equal `totalAmount` or the call is rejected (`422`). |
-| GET | `/finance/carrier-payouts/:id` | Manager+ | — | `{ payout, allocations: [{ orderId, orderNumber, amount, status }] }` | |
-| POST | `/finance/carrier-payouts/import` | Manager+ | Multipart `file` (CSV: payout reference, order number/tracking, amount) | `{ importJob }` (`202`) | **Fallback reconciliation path** when a carrier has no API: a payout is imported from a file and matched the same way (PRD §15.1). Unmatched lines become exceptions. |
-| PATCH | `/finance/carrier-payouts/:id` | Owner, Admin | `{ status: "confirmed" \| "disputed", note? }` | `{ payout }` | Disputing a payout sets its orders back to `awaiting_settlement`/`disputed` with reversal ledger entries. |
-| GET | `/finance/reconciliation/exceptions` | Manager+ | `?page&limit` | `{ exceptions: [{ type, orderId, orderNumber, expected, settled, reason }] }` | Types: `unmatched_payout_line`, `short_paid`, `over_paid`, `overdue_unsettled`. Never auto-written off. |
+| GET | `/finance/reconciliation` | FINANCE_READ | `?startDate&endDate&carrierId&carrierName&status` | See example §10.5 | Summary + outstanding + exceptions. Also available as `GET /reconciliation` (same summary) and `GET /reconciliation/exceptions`. Keys are `*Minor`. `overdueMinor` = delivered COD unsettled more than 7 days after `deliveredAt`. |
+| GET | `/finance/carrier-payouts` | FINANCE_READ | `?page&limit&carrierId&carrierName&status&startDate&endDate` | `{ payouts: [...] }` | `status` ∈ `pending, received, disputed`. |
+| POST | `/finance/carrier-payouts` | **Owner, Admin** | `{ carrierName, carrierId?, payoutReference, payoutDate, totalAmount, allocations: [{ orderId, amount }] }` | `{ payout }` (`201`) | `carrierName` (string) is required — there is no Carrier model in Phase 3; `carrierId` is an optional free-form string. Creates `settled_cod` entries; updates each order's `paymentStatus` (`collected → settled` when fully settled). Only delivered orders with `paymentStatus: collected` (or partially settled) can be allocated, never more than the outstanding balance. Sum of allocations must equal `totalAmount` or the call is rejected (`422`). `payoutReference` is unique per workspace (`409` on reuse). |
+| GET | `/finance/carrier-payouts/:id` | FINANCE_READ | — | `{ payout, allocations: [{ orderId, orderNumber, amount, amountMinor, status }] }` | Payout also carries `totalAmount` (= `amountMinor`) and `lines`. |
+| POST | `/finance/carrier-payouts/import` | **Owner, Admin** | Multipart `file` (CSV: payout reference, order number/tracking, amount) + `?carrierName&payoutDate` | `{ payouts, exceptions, matched, unmatched }` (`202`) | **Fallback reconciliation path** when a carrier has no API: a payout is imported from a file and matched the same way (PRD §15.1). Unmatched lines become exceptions. Lines for non-delivered orders or amounts above the outstanding balance are rejected per line, not silently settled. |
+| PATCH | `/finance/carrier-payouts/:id` | Owner, Admin | `{ status: "received" \| "confirmed" \| "disputed", note? }` | `{ payout }` | `confirmed` is stored as `received`. Disputing a payout reverses the settlement (orders back to `collected`, reversal ledger entries); the payout record itself is never edited. |
+| GET | `/finance/reconciliation/exceptions` | FINANCE_READ | `?page&limit` | `{ exceptions: [{ type, orderId, orderNumber, expected, settled, reason }] }` | Types: `unmatched_payout_line`, `short_paid`, `over_paid`, `overdue_unsettled`. Never auto-written off. |
+| POST | `/finance/returns/:orderId` | FINANCE_MANAGE | `{ returnShippingCostMinor?, note? }` | `{ order }` | **Phase 3 return recording** (the full Returns module is Phase 5, §9.2; the bare order transition to `returned` is rejected). Sets the order `returned`, zeroes collected revenue, costs return shipping exactly once, and — if the order was already settled — reverses the settlement with explicit ledger entries; the original payout record is never edited. Already-returned orders are rejected. Superseded in Phase 5. |
 
 ### 10.4 Profit report
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/finance/profit` | Manager+ | `?startDate&endDate&storeId&city&carrierId&productId&adAllocationMode` | See example §10.6 | `adAllocationMode` overrides the workspace default for this report only; the mode used is returned in `meta`. |
-| GET | `/finance/profit/by-product` | Manager+ | `?startDate&endDate` | `{ rows: [{ productId, name, deliveredOrders, deliveredRevenue, grossProfit, netProfit }] }` | |
-| GET | `/finance/profit/by-city` | Manager+ | `?startDate&endDate` | `{ rows: [{ city, deliveredOrders, deliveredRevenue, returnRate, netProfit }] }` | |
-| GET | `/finance/profit/by-carrier` | Manager+ | `?startDate&endDate` | `{ rows: [{ carrierId, name, deliveredOrders, deliveryRate, returnRate, netProfit }] }` | |
+| GET | `/finance/profit` | FINANCE_READ | `?startDate&endDate&storeId&city&carrierId&productId&adAllocationMode` | See example §10.6 | `adAllocationMode` overrides the workspace default for this report only; the mode used is returned in `meta`. `per_delivered` is accepted as an alias for `per_delivered_order`. Per-order rows are in `data.orders` and are never hidden: returned/cancelled rows show with 0 revenue and their cost breakdown. |
+| GET | `/finance/profit/by-product` | FINANCE_READ | `?startDate&endDate` | `{ rows: [{ productId, name, deliveredOrders, returnedOrders, deliveredRevenue, returnRate, grossProfit, netProfit }] }` | Grouped by the order's first product. |
+| GET | `/finance/profit/by-city` | FINANCE_READ | `?startDate&endDate` | `{ rows: [{ city, deliveredOrders, returnedOrders, deliveredRevenue, returnRate, grossProfit, netProfit }] }` | |
+| GET | `/finance/profit/by-carrier` | FINANCE_READ | `?startDate&endDate` | `{ rows: [{ carrierId, name, deliveredOrders, returnedOrders, deliveredRevenue, returnRate, grossProfit, netProfit }] }` | No `deliveryRate` — rows carry `returnRate`. `name` is the payout's `carrierName` when one exists, else the raw `carrierId` (null for unassigned). |
 
 ### 10.5 Example — reconciliation summary
 
@@ -664,14 +700,16 @@ figure without a basis is not returned by these endpoints.
   "data": {
     "period": { "startDate": "2026-12-01", "endDate": "2026-12-09", "timezone": "Africa/Casablanca" },
     "currency": "MAD",
-    "expectedCod": 1245000,
-    "settledCod": 996000,
-    "outstandingCod": 249000,
-    "overdueCod": 49800,
+    "expectedCodMinor": 1245000,
+    "deliveredCodMinor": 1245000,
+    "settledMinor": 996000,
+    "outstandingMinor": 249000,
+    "overdueMinor": 49800,
     "overdueThresholdDays": 7,
     "byCarrier": [
       { "carrierId": "car_01…", "carrierName": "Mock Carrier",
-        "expectedCod": 1245000, "settledCod": 996000, "outstandingCod": 249000 }
+        "expectedCodMinor": 1245000, "deliveredCodMinor": 1245000,
+        "settledMinor": 996000, "outstandingMinor": 249000 }
     ],
     "exceptions": [
       { "type": "short_paid", "orderId": "ord_02…", "orderNumber": "CCO-000118",
@@ -688,49 +726,76 @@ figure without a basis is not returned by these endpoints.
   "data": {
     "period": { "startDate": "2026-12-01", "endDate": "2026-12-09", "timezone": "Africa/Casablanca" },
     "currency": "MAD",
-    "basis": "realised",
+    "basis": "delivered",
     "deliveredOrders": 40, "returnedOrders": 6, "cancelledOrders": 8,
     "returnRate": 0.15,
-    "revenue": { "settled": 996000, "expected": 249000, "totalDelivered": 1245000 },
+    "revenue": { "delivered": 1245000, "settled": 996000, "expected": 249000, "totalDelivered": 1245000 },
     "costs": {
       "productCost": 360000, "packagingCost": 20000, "shippingCost": 120000,
       "returnShippingCost": 9000, "fees": 15000, "otherExpenses": 30000
     },
-    "advertising": { "totalSpend": 100000, "allocationMode": "per_delivered",
+    "advertising": { "totalSpend": 100000, "allocationMode": "per_delivered_order",
       "allocated": 100000, "unallocated": 0 },
-    "profit": { "grossProfit": 451000, "netProfit": 321000, "netMargin": 0.3221 },
-    "perOrder": { "costPerDelivered": 2500, "avgRealisedProfit": 8025 },
+    "profit": { "grossProfit": 736000, "netProfit": 591000, "netMargin": 0.4747 },
+    "perOrder": { "costPerDelivered": 12725, "avgNetProfitPerDelivered": 14775 },
     "breakdown": {
-      "note": "Realised profit uses settled COD only. Expected profit (delivered, unsettled) is 178,500 and is reported separately, not added here.",
-      "expectedProfit": 178500,
-      "rounding": "Integer centimes; ad-allocation remainder assigned to the largest order in the set."
-    } },
-  "meta": { "adAllocationMode": "per_delivered", "computedAt": "2026-12-09T16:00:00.000Z" },
+      "note": "Profit is computed on DELIVERED revenue (deliveredCodMinor). Settled revenue is reported separately; settled-basis net profit is breakdown.settledNetProfit.",
+      "settledNetProfit": 342000,
+      "expectedProfit": 249000,
+      "rounding": "Integer centimes; half-up per line, then summed; ad-allocation remainder assigned to the largest order in the set.",
+      "returnedRule": "Returned orders contribute 0 revenue; their product, packaging, outbound shipping and return shipping costs are counted exactly once as sunk costs (TESTING_STRATEGY fixture). Cancelled orders contribute 0 revenue and 0 cost except an ad share under per_order mode."
+    },
+    "orders": [ { "orderId": "…", "orderNumber": "CCO-000118", "status": "delivered",
+      "revenue": 24900, "productCost": 9000, "packagingCost": 500,
+      "outboundShippingCost": 2500, "returnShippingCost": 0, "fees": 0,
+      "allocatedAds": 2500, "grossProfit": 12900, "netProfit": 10400 } ] },
+  "meta": { "adAllocationMode": "per_delivered_order", "computedAt": "2026-12-09T16:00:00.000Z" },
   "error": null }
 ```
 
-Formulas: PRD §9.4. `netMargin` is `null` (not `0`) when settled
-revenue is `0`. Returned orders contribute `0` revenue and appear only
-in `costs.returnShippingCost` (plus product cost when disposition is
-`damaged`/`lost`/`unrecoverable`). Cancelled orders contribute `0`
+Formulas: PRD §9.4, as implemented. `grossProfit = delivered
+revenue − product − packaging − outbound shipping − return shipping`
+(fees are **not** in gross). `netProfit = grossProfit − allocated ad
+spend − fees − other expenses`. `netMargin` is `null` (not `0`) when
+delivered revenue is `0`. **Returned orders contribute `0` revenue and
+their product, packaging, outbound shipping and return shipping costs
+are counted exactly once as sunk costs** — this is the
+TESTING_STRATEGY hand-computed fixture (net 6,300 centimes), which is
+normative and overrides the earlier §10.6 note that returned orders
+appear only in `returnShippingCost`. Cancelled orders contribute `0`
 revenue and `0` product/shipping cost; their ad cost is included in
-`advertising.allocated` only under the `per_order` mode.
+`advertising.allocated` only under the `per_order` mode. **Ad-allocation
+remainder centimes go to the LARGEST order** in the set (largest
+`totalMinor`; ties: earliest `createdAt`, then smallest `_id`), so
+allocated sums exactly equal total spend — this differs from
+SYSTEM_ARCHITECTURE §7.2 (remainder to the earliest order); see
+DATABASE_SCHEMA Appendix E. Per-order costs use the order's snapshots
+when set (> 0); delivered/returned orders fall back to the workspace
+finance defaults (packaging 500, outbound 2500, return 2500) — a parcel
+that was shipped definitely incurred packaging + outbound shipping.
 
 ---
 
 ## 11. Dashboard and analytics
 
-Base: `/api/v1/analytics`, `/api/v1/dashboard`. All figures are computed
+Base: `/api/v1/analytics`, `/api/v1/dashboard`, `/api/v1/carriers`. All figures are computed
 from real backend data (PRD §11.1); an empty workspace returns
-`hasData: false` and empty series, never invented numbers.
+`hasData: false` and empty series, never invented numbers. Periods
+default to the last 30 days when no dates are given; the maximum range
+is 366 days (`400` otherwise). All periods filter orders by `createdAt`,
+so dashboard, analytics and profit-report figures reconcile. Roles are
+`FINANCE_READ` (Owner/Admin/Manager/Viewer; Operator gets `403`) —
+the table's original "Member"/"Manager+" labels are superseded; see
+the Phase 3 note in §10.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/dashboard/overview` | Member | `?startDate&endDate` (default: last 30 days) | `{ kpis, funnel, series, topProducts, byCity, byCarrier, queues }` | Single call for the dashboard. `kpis`: realised/expected profit, outstanding + overdue COD, delivered orders, return rate, cost per delivered, net margin. `funnel`: counts new → confirmed → shipped → delivered → returned/cancelled. `queues`: confirmation queue size + oldest age, reconciliation exceptions count, low-stock count. |
-| GET | `/analytics/orders` | Manager+ | `?startDate&endDate&groupBy=day\|week\|month&storeId&city&carrierId` | `{ series: [{ date, created, confirmed, shipped, delivered, returned, cancelled }] }` | |
-| GET | `/analytics/revenue` | Manager+ | Same + `basis=realised\|expected` | `{ series: [{ date, settledRevenue, expectedRevenue, netProfit }] }` | |
-| GET | `/analytics/delivery-performance` | Manager+ | `?startDate&endDate` | `{ byCity: [...], byCarrier: [...], avgDaysToDeliver }` | Delivery rate, avg days to deliver, return rate per dimension. |
-| GET | `/analytics/customers` | Manager+ | `?startDate&endDate` | `{ repeatRate, topCustomers: [...] }` | |
+| GET | `/dashboard/overview` | FINANCE_READ | `?startDate&endDate` (default: last 30 days) | `{ period, currency, hasData, kpis, funnel, series, topProducts, byCity, byCarrier, queues }` | Single call for the dashboard. `kpis` uses exactly the field names the Dashboard page reads: `realisedProfit` (settled-basis net profit = profit-report `breakdown.settledNetProfit`), `expectedProfit` (delivered-but-unsettled profit = `breakdown.expectedProfit`), `outstandingCod`, `overdueCod` — plus aliases `deliveredProfit`/`netProfit` (delivered-basis net profit), `deliveredRevenue`, `settledRevenue`, `expectedRevenue`, `deliveredOrders`, `returnRate`, `collectionRate`, `netMargin`, `costPerDelivered`, `avgNetProfitPerDelivered`. `funnel`: counts per order status in the period. `series`: daily revenue series (same shape as `/analytics/revenue`). `queues`: confirmation queue size + oldest age, reconciliation exceptions count, low-stock count. |
+| GET | `/analytics/orders` | FINANCE_READ | `?startDate&endDate&groupBy=day\|week\|month&storeId&city&carrierId` | `{ period, groupBy, series: [{ date, created, new, pendingConfirmation, confirmed, shipped, delivered, returned, cancelled, noAnswer }], totals }` | Buckets are by order `createdAt`; counts are by **current** status within the creation bucket. `shipped` counts shipped + in_transit + delivery_problem (in flight). Empty buckets are returned with zeros. |
+| GET | `/analytics/revenue` | FINANCE_READ | Same + `basis=realised\|expected\|delivered` | `{ period, groupBy, basis, series: [{ date, deliveredRevenue, settledRevenue, expectedRevenue, netProfit }], totals, reportNetProfit }` | `basis` is accepted and echoed; the series always carries both settled and expected revenue plus delivered-basis net profit. Series `netProfit` sums per-order net profit in the bucket — workspace-level fee/other expenses not attributable to one order are excluded from the series (they are included in the aggregate profit report's `reportNetProfit`, which is authoritative). |
+| GET | `/analytics/delivery-performance` | FINANCE_READ | `?startDate&endDate` | `{ period, avgDaysToDeliver, deliveredOrders, totalOrders, deliveryRate, returnRate, byCity: [...], byCarrier: [...] }` | `avgDaysToDeliver` = mean `deliveredAt − createdAt` in days (1 decimal, `null` when nothing delivered). Per-dimension rows carry `totalOrders`, `deliveryRate`, `avgDaysToDeliver`, `returnRate`, `deliveredRevenue`, `grossProfit`, `netProfit`. Carrier `name` is the payout's `carrierName` when one exists. |
+| GET | `/analytics/customers` | FINANCE_READ | `?startDate&endDate` | `{ period, totalCustomers, repeatCustomers, repeatRate, topCustomers: [{ customerId, name, phone, city, totalOrders, deliveredOrders, deliveredRevenue, returnRate, firstOrderAt, lastOrderAt }] }` | Repeat = ≥ 2 orders in the period. Top 10 by delivered revenue. |
+| GET | `/carriers` | FINANCE_READ | — | `{ carriers: [{ id, name, carrierId, carrierName, source, orderCount, payoutCount }] }` | **Phase 3 shape — there is no Carrier model.** Carriers are the distinct carriers actually seen in this workspace's payouts and orders. A carrier known only by name has `carrierId: null` and `id: "name:<carrierName>"`; a carrier known only by an order `carrierId` has `name: null`. Never send `id` back as a payout `carrierId` — send `carrierId` only when it is set, and always send `carrierName`. Empty list (not an error) when none exist. |
 
 ---
 

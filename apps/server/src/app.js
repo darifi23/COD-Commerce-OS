@@ -19,6 +19,11 @@ import productsRoutes from './routes/v1/products.js';
 import customersRoutes from './routes/v1/customers.js';
 import ordersRoutes from './routes/v1/orders.js';
 import importsRoutes from './routes/v1/imports.js';
+import financeRoutes from './routes/v1/finance.js';
+import reconciliationRoutes from './routes/v1/reconciliation.js';
+import dashboardRoutes from './routes/v1/dashboard.js';
+import analyticsRoutes from './routes/v1/analytics.js';
+import carriersRoutes from './routes/v1/carriers.js';
 import auditLogsRoutes from './routes/v1/auditLogs.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import mongoose from 'mongoose';
@@ -60,6 +65,11 @@ export function createApp() {
   app.use('/api/v1/customers', customersRoutes);
   app.use('/api/v1/orders', ordersRoutes);
   app.use('/api/v1/imports', importsRoutes);
+  app.use('/api/v1/finance', financeRoutes);
+  app.use('/api/v1/reconciliation', reconciliationRoutes);
+  app.use('/api/v1/dashboard', dashboardRoutes);
+  app.use('/api/v1/analytics', analyticsRoutes);
+  app.use('/api/v1/carriers', carriersRoutes);
   app.use('/api/v1/audit-logs', auditLogsRoutes);
 
   app.use(notFoundHandler);

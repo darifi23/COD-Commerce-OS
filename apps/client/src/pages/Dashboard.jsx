@@ -4,12 +4,14 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Building2, Store, Users, User as UserIcon, ArrowRight, Clock3 } from 'lucide-react'
+import { Building2, Store, Users, User as UserIcon, ArrowRight, Clock3, Wallet } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useLanguage } from '../i18n/LanguageContext'
 import { workspaceService } from '../services/workspaces'
 import { storeService, toStoreType } from '../services/stores'
+import { financeService } from '../services/finance'
+import { canViewFinance } from '../lib/permissions'
 import {
   Button,
   Card,
@@ -24,7 +26,7 @@ import {
   Select,
   Spinner,
 } from '../components/ui'
-import { apiErrorMessage } from '../lib/utils'
+import { apiErrorMessage, formatMoney } from '../lib/utils'
 
 const SOURCES = ['web', 'youcan', 'shopify', 'whatsapp', 'phone', 'instagram', 'manual']
 // Store management is Owner/Admin only (SYSTEM_ARCHITECTURE.md §6.3:
@@ -39,10 +41,25 @@ const STORE_MANAGER_ROLES = ['owner', 'admin']
 export function Dashboard() {
   const { user } = useAuth()
   const { currentWorkspace, currentWorkspaceId, role } = useWorkspace()
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
   const [storeModalOpen, setStoreModalOpen] = useState(false)
   const [storeError, setStoreError] = useState('')
+
+  // Phase 3: real finance summary from GET /dashboard/overview (§11).
+  // The section renders only when the backend actually returns `kpis`
+  // — no fake metrics, and nothing that already works is removed or
+  // replaced. `kpis` carries `realisedProfit`, `expectedProfit`,
+  // `outstandingCod`, `overdueCod` (see services/finance.js).
+  const canViewFinanceCards = canViewFinance(role)
+  const overviewQuery = useQuery({
+    queryKey: ['dashboard-overview', currentWorkspaceId],
+    queryFn: () => financeService.getDashboardOverview(),
+    enabled: Boolean(currentWorkspaceId) && canViewFinanceCards,
+    retry: false,
+    staleTime: 60 * 1000,
+  })
+  const financeKpis = overviewQuery.data?.data?.kpis ?? null
 
   const membersQuery = useQuery({
     queryKey: ['members', currentWorkspaceId, 1],
@@ -175,6 +192,63 @@ export function Dashboard() {
           </Card>
         ) : null}
       </div>
+
+      {financeKpis ? (
+        <div className="space-y-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{t('dashboard.financeTitle')}</h2>
+            <Link to="/finance" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+              {t('dashboard.viewFinance')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  {t('dashboard.realisedProfit')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.realisedProfit, 'MAD', locale)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  {t('dashboard.expectedProfit')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.expectedProfit, 'MAD', locale)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  {t('dashboard.outstandingCod')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.outstandingCod, 'MAD', locale)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  {t('dashboard.overdueCod')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.overdueCod, 'MAD', locale)}</p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

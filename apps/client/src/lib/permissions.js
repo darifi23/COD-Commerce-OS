@@ -59,3 +59,18 @@ export function canBulk(role) {
 export function canManageImports(role) {
   return isAtLeast(role, 'manager')
 }
+
+/**
+ * Finance pages (Finance, Reconciliation, Analytics) — Manager+.
+ * The shared matrix also grants FINANCE_READ to Viewer (read-only
+ * accountant role), but the Phase 3 nav spec keeps finance behind
+ * Manager+; the backend still enforces its own role checks per endpoint.
+ */
+export function canViewFinance(role) {
+  return isAtLeast(role, 'manager')
+}
+
+/** Finance mutations (expenses, payouts) — Manager+ (matrix FINANCE_MANAGE). */
+export function canManageFinance(role) {
+  return hasPermission(norm(role), PERMISSIONS.FINANCE_MANAGE)
+}

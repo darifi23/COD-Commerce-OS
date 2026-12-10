@@ -3,9 +3,13 @@
 // Rounding: half-up, per line first, then summed.
 
 export function roundHalfUp(numerator, denominator = 1) {
-  // Exact rational half-up rounding for non-negative integers.
-  // Math.round on a float is only used on the exact rational value.
-  return Math.floor(numerator / denominator + 0.5);
+  // Exact integer half-up rounding for non-negative integers.
+  // floor((2n + d) / 2d) — no floating point anywhere in the money path.
+  if (!Number.isInteger(numerator) || !Number.isInteger(denominator) || denominator <= 0) {
+    throw new Error('roundHalfUp requires integer numerator and positive integer denominator');
+  }
+  if (numerator < 0) throw new Error('roundHalfUp requires a non-negative numerator');
+  return Math.floor((2 * numerator + denominator) / (2 * denominator));
 }
 
 export function toMinor(major, minorPerMajor = 100) {
@@ -40,4 +44,54 @@ export function formatMinor(minor, currency = 'MAD', locale = 'fr-MA') {
   }
 }
 
-export default { roundHalfUp, toMinor, formatMinor };
+/** Sum integer minor amounts. Throws on a non-integer input (never silently coerce). */
+export function sumMinor(values) {
+  let total = 0;
+  for (const v of values) {
+    if (!Number.isInteger(v)) throw new Error('Money must be integer minor units');
+    total += v;
+  }
+  return total;
+}
+
+/**
+ * Split `totalMinor` across weighted lines, half-up per line, then summed.
+ * Remainder (total − Σ rounded lines) goes entirely to the largest line
+ * (largest `weight`, ties broken by the caller's order — pass lines already
+ * sorted deterministically). The result always sums exactly to `totalMinor`.
+ * Returns an array of integers aligned with `lines`.
+ */
+export function allocateProportional(totalMinor, lines) {
+  if (!Number.isInteger(totalMinor) || totalMinor < 0) {
+    throw new Error('allocateProportional requires a non-negative integer total');
+  }
+  if (!Array.isArray(lines) || lines.length === 0) return [];
+  const totalWeight = lines.reduce((s, l) => s + l.weight, 0);
+  if (totalWeight <= 0) return lines.map(() => 0);
+  const shares = lines.map((l) => roundHalfUp(totalMinor * l.weight, totalWeight));
+  const remainder = totalMinor - shares.reduce((s, v) => s + v, 0);
+  if (remainder !== 0) {
+    // Largest line = first line (caller sorts largest-first, ties broken
+    // deterministically). Remainder may be negative after half-up rounding.
+    shares[0] += remainder;
+  }
+  return shares;
+}
+
+/**
+ * Split `totalMinor` equally across N lines: floor(total / N) each, remainder
+ * (total mod N) entirely to the largest line (first line — caller sorts
+ * largest-first). Always sums exactly to `totalMinor`.
+ */
+export function allocateEqual(totalMinor, count) {
+  if (!Number.isInteger(totalMinor) || totalMinor < 0) {
+    throw new Error('allocateEqual requires a non-negative integer total');
+  }
+  if (!Number.isInteger(count) || count <= 0) return [];
+  const base = Math.floor(totalMinor / count);
+  const shares = new Array(count).fill(base);
+  shares[0] += totalMinor - base * count;
+  return shares;
+}
+
+export default { roundHalfUp, toMinor, formatMinor, sumMinor, allocateProportional, allocateEqual };

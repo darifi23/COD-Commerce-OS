@@ -307,3 +307,100 @@ export function publicImportJob(job) {
     updatedAt: j.updatedAt,
   };
 }
+
+// ---- Phase 3 finance serializers ----
+
+export function publicExpense(expense) {
+  if (!expense) return null;
+  const e = typeof expense.toObject === 'function' ? expense.toObject() : expense;
+  return {
+    id: String(e._id),
+    workspaceId: String(e.workspaceId),
+    type: e.type,
+    category: e.category ?? '',
+    amountMinor: e.amountMinor,
+    amount: e.amountMinor,
+    currency: e.currency ?? 'MAD',
+    date: e.date,
+    description: e.description ?? '',
+    orderId: e.orderId ? String(e.orderId) : null,
+    adPlatform: e.adPlatform ?? null,
+    adCampaignRef: e.adCampaignRef ?? null,
+    allocation: e.allocation ?? null,
+    allocatedOrderIds: (e.allocatedOrderIds ?? []).map(String),
+    receiptKey: e.receiptKey ?? null,
+    status: e.status,
+    createdBy: e.createdBy ? String(e.createdBy) : null,
+    createdAt: e.createdAt,
+    updatedAt: e.updatedAt,
+  };
+}
+
+export function publicLedgerEntry(entry) {
+  if (!entry) return null;
+  const e = typeof entry.toObject === 'function' ? entry.toObject() : entry;
+  return {
+    id: String(e._id),
+    workspaceId: String(e.workspaceId),
+    orderId: e.orderId ? String(e.orderId) : null,
+    expenseId: e.expenseId ? String(e.expenseId) : null,
+    payoutId: e.payoutId ? String(e.payoutId) : null,
+    carrierPayoutId: e.payoutId ? String(e.payoutId) : null,
+    type: e.type,
+    amount: e.amountMinor,
+    amountMinor: e.amountMinor,
+    direction: e.direction,
+    status: e.status,
+    currency: e.currency ?? 'MAD',
+    date: e.date,
+    source: e.source ?? null,
+    reference: e.reference ?? null,
+    reversesEntryId: e.reversesEntryId ? String(e.reversesEntryId) : null,
+    note: e.note ?? '',
+    createdAt: e.createdAt,
+  };
+}
+
+export function publicPayout(payout) {
+  if (!payout) return null;
+  const p = typeof payout.toObject === 'function' ? payout.toObject() : payout;
+  return {
+    id: String(p._id),
+    workspaceId: String(p.workspaceId),
+    carrierName: p.carrierName,
+    carrierId: p.carrierId ?? null,
+    payoutReference: p.payoutReference,
+    payoutNumber: p.payoutReference,
+    payoutDate: p.payoutDate,
+    periodStart: p.periodStart ?? null,
+    periodEnd: p.periodEnd ?? null,
+    status: p.status,
+    amountMinor: p.amountMinor,
+    totalAmount: p.amountMinor,
+    expectedAmountMinor: p.expectedAmountMinor,
+    receivedAmountMinor: p.receivedAmountMinor,
+    feesMinor: p.feesMinor ?? 0,
+    currency: p.currency ?? 'MAD',
+    lines: (p.lines ?? []).map((l) => ({
+      orderId: String(l.orderId),
+      orderNumber: l.orderNumber,
+      expectedMinor: l.expectedMinor,
+      receivedMinor: l.receivedMinor,
+      status: l.status,
+      note: l.note ?? '',
+    })),
+    allocations: (p.lines ?? []).map((l) => ({
+      orderId: String(l.orderId),
+      orderNumber: l.orderNumber,
+      amount: l.receivedMinor,
+      amountMinor: l.receivedMinor,
+      status: l.status,
+    })),
+    outstandingMinor: p.outstandingMinor ?? 0,
+    note: p.note ?? '',
+    reconciledBy: p.reconciledBy ? String(p.reconciledBy) : null,
+    reconciledAt: p.reconciledAt ?? null,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  };
+}

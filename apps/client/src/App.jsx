@@ -19,6 +19,9 @@ const Products = lazy(() => import('./pages/Products'))
 const Customers = lazy(() => import('./pages/Customers'))
 const Orders = lazy(() => import('./pages/Orders'))
 const OrderDetail = lazy(() => import('./pages/OrderDetail'))
+const Finance = lazy(() => import('./pages/Finance'))
+const Reconciliation = lazy(() => import('./pages/Reconciliation'))
+const Analytics = lazy(() => import('./pages/Analytics'))
 const Members = lazy(() => import('./pages/Members'))
 const Settings = lazy(() => import('./pages/Settings'))
 
@@ -114,6 +117,9 @@ export default function App() {
           <Route path="/customers" element={<Customers />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
+          <Route path="/finance" element={<Finance />} />
+          <Route path="/reconciliation" element={<Reconciliation />} />
+          <Route path="/analytics" element={<Analytics />} />
           <Route path="/team" element={<Members />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

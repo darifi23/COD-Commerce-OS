@@ -23,43 +23,66 @@ export function fullNameOf(customer) {
   return `${customer.firstName} ${customer.lastName || ''}`.trim();
 }
 
-/** Resolve an existing customer by normalised phone, or create one. */
+/** Resolve an existing customer by normalised phone, or create one.
+ * Atomic: a single findOneAndUpdate with upsert, so two simultaneous
+ * order creates for the same phone cannot both pass the "does the
+ * customer exist yet?" check and then collide on the unique
+ * `customers_workspace_phone_unique` index (the transient 409
+ * duplicate-key flake seen under parallel load — the old
+ * find-then-create raced; see DATABASE_SCHEMA Appendix E). The
+ * refresh semantics of the old code are preserved: last-known contact
+ * details are refreshed from the newest order, and `consentSource` is
+ * only recorded while `whatsappConsent` is still 'unknown'. */
 export async function upsertByPhone(workspaceId, input) {
   const phone = normalizeMoroccanPhone(input.phone);
   if (!phone)
     throw ApiError.unprocessable('Invalid Moroccan phone number', 'UNPROCESSABLE', [
       { field: 'phone', message: 'Invalid Moroccan phone number' },
     ]);
-  const existing = await Customer.findOne({ workspaceId, phone, deletedAt: null }).exec();
   const { firstName, lastName } = input.firstName
     ? { firstName: input.firstName, lastName: input.lastName || '' }
     : splitName(input.name || '');
-  if (existing) {
-    // Refresh last-known contact details from the newest order; the
-    // customer's own profile fields are the source of truth otherwise.
-    if (firstName) existing.firstName = firstName;
-    if (lastName !== undefined && lastName !== '') existing.lastName = lastName;
-    if (input.email) existing.email = input.email;
-    if (input.city) existing.city = input.city;
-    if (input.address) existing.address = input.address;
-    if (input.phoneRaw) existing.phoneRaw = input.phoneRaw;
-    if (input.consentSource && existing.whatsappConsent === 'unknown') {
-      existing.consentSource = input.consentSource;
-    }
-    await existing.save();
-    return existing;
+  // Refresh last-known contact details from the newest order; the
+  // customer's own profile fields are the source of truth otherwise.
+  const set = {};
+  if (firstName) set.firstName = firstName;
+  if (lastName !== undefined && lastName !== '') set.lastName = lastName;
+  if (input.email) set.email = input.email;
+  if (input.city) set.city = input.city;
+  if (input.address) set.address = input.address;
+  if (input.phoneRaw) set.phoneRaw = input.phoneRaw;
+  const update = {
+    ...(Object.keys(set).length > 0 ? { $set: set } : {}),
+    // $setOnInsert must NOT repeat any path in $set — MongoDB rejects
+    // the update ("Updating the path … would create a conflict").
+    // Fields present in $set already apply on insert; only the
+    // creation-only fallbacks go here.
+    $setOnInsert: {
+      workspaceId,
+      phone,
+      consentSource: input.consentSource || null,
+      ...(set.firstName ? {} : { firstName: 'Customer' }),
+      ...('lastName' in set ? {} : { lastName: '' }),
+      ...('email' in set ? {} : { email: null }),
+      ...('city' in set ? {} : { city: null }),
+      ...('address' in set ? {} : { address: null }),
+      ...('phoneRaw' in set ? {} : { phoneRaw: input.phoneRaw || input.phone || null }),
+    },
+  };
+  const customer = await Customer.findOneAndUpdate(
+    { workspaceId, phone, deletedAt: null },
+    update,
+    { upsert: true, new: true, runValidators: true },
+  ).exec();
+  if (input.consentSource) {
+    // Best-effort, race-safe (a plain updateOne can never 409): record
+    // where consent came from while the customer has never answered.
+    await Customer.updateOne(
+      { _id: customer._id, whatsappConsent: 'unknown', consentSource: { $ne: input.consentSource } },
+      { $set: { consentSource: input.consentSource } },
+    ).exec();
   }
-  return Customer.create({
-    workspaceId,
-    firstName: firstName || 'Customer',
-    lastName: lastName || '',
-    phone,
-    phoneRaw: input.phoneRaw || input.phone || null,
-    email: input.email || null,
-    city: input.city || null,
-    address: input.address || null,
-    consentSource: input.consentSource || null,
-  });
+  return customer;
 }
 
 /** Recompute cached metrics from the customer's real order history. */

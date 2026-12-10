@@ -26,7 +26,15 @@ export function errorHandler(err, req, res, _next) {
   }
   // Duplicate unique index → 409 CONFLICT
   if (err?.code === 11000) {
-    const field = Object.keys(err.keyPattern || {})[0] || 'unique field';
+    // Compound indexes are keyed { workspaceId, <distinguishing field> }:
+    // name the LAST key (phone, orderNumber, …), not the first — the
+    // first is always workspaceId and the message "a record with this
+    // workspaceId already exists" misled every reader.
+    const keys = Object.keys(err.keyPattern || {});
+    const field = keys[keys.length - 1] || 'unique field';
+    // Server-side only: the conflicting key identifies the index; never
+    // sent to the client (the envelope keeps the generic message).
+    logger.error('Duplicate key error', { path: req.path, keyPattern: err.keyPattern, keyValue: err.keyValue });
     return sendError(res, 409, `A record with this ${field} already exists`, 'CONFLICT', [
       { field, message: 'Duplicate value' },
     ]);

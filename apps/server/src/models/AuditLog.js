@@ -44,6 +44,17 @@ const AUDIT_ACTIONS = [
   'order.exported',
   'order.import.completed',
   'order.import.deleted',
+  // Phase 3 actions (finance). DATABASE_SCHEMA.md §22 lists
+  // 'finance.payout_reconciled' and 'settings.changed' as stable strings;
+  // the finance.* names below are the Phase 3 set.
+  'finance.settings_changed',
+  'finance.expense_created',
+  'finance.expense_updated',
+  'finance.expense_voided',
+  'finance.payout_reconciled',
+  'finance.payout_updated',
+  'finance.order_returned',
+  'finance.ledger_exported',
 ];
 
 const auditLogSchema = new Schema(

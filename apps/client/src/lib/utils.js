@@ -28,6 +28,28 @@ export function formatMoney(minor, currency = 'MAD', locale = 'en') {
   }
 }
 
+/**
+ * Convert a MAD amount typed by a user (e.g. 249, 249.5, "249,50") to
+ * integer centimes for the API. Returns `null` when the value is not a
+ * finite, non-negative number. Rounding is half-up at the centime
+ * (Math.round on the scaled value), matching the server's integer-centime
+ * money model — money is never sent to the API as a float.
+ */
+export function madToMinor(value) {
+  if (value === '' || value === null || value === undefined) return null
+  const normalised = String(value).trim().replace(',', '.')
+  const n = Number(normalised)
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.round(n * 100)
+}
+
+/** Integer centimes → a "249.50" string for pre-filling a MAD amount input. */
+export function minorToMad(minor) {
+  const n = Number(minor)
+  if (!Number.isInteger(n)) return ''
+  return (n / 100).toFixed(2)
+}
+
 /** Format an integer-minor-units money value (e.g. 24900 → "249,00 MAD"). */
 export function formatMoneyMinor(minor, currency = 'MAD', locale = 'fr-MA') {
   const n = Number(minor)

@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-10 (Phase 2 complete, exit gate passed; Phases 3–6 not started).
+> Last updated: 2026-12-10 (Phase 3 complete, exit gate passed; Phases 4–6 not started).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -64,17 +64,17 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 3.1 Money model: integer centimes, rounding policy doc, multi-currency-ready schema | Not started | Backend Engineer | User confirms rounding policy |
-| 3.2 Schemas: Expense, CarrierPayout, ledger entries | Not started | Database Architect | Depends on Phase 2 gate |
-| 3.3 Cost configuration (product, packaging, shipping, return, fees, other) | Not started | Full-Stack Engineer | |
-| 3.4 Profit engine: per-order + aggregate gross/net profit with breakdown | Not started | Backend Engineer | Depends on 3.1–3.3 |
-| 3.5 Ad-cost allocation: per-order / per-delivered / revenue-based / manual | Not started | Backend Engineer | User confirms default |
-| 3.6 Financial ledger + COD reconciliation workflow | Not started | Backend Engineer | Core differentiator |
-| 3.7 Returns in finance: excluded from collected revenue, costed once | Not started | Backend Engineer | Depends on 3.4, 3.6 |
-| 3.8 Dashboard analytics from real backend data | Not started | Full-Stack Engineer | No decorative metrics |
-| 3.9 Frontend: Finance + Analytics pages, reconciliation views | Not started | Frontend Engineer | Depends on 3.4–3.8 |
-| 3.10 Docs: finance rules + rounding policy | Not started | Architect | |
-| Phase 3 exit gate: centime-level finance fixtures green, reconciliation verified | Not started | Architect | Gate |
+| 3.1 Money model: integer centimes, rounding policy doc, multi-currency-ready schema | Done | Backend Engineer | Half-up, per-line then summed; `currency: MAD`, non-MAD rejected. Rounding policy + ad-allocation default are documented defaults still awaiting Waha's explicit confirmation |
+| 3.2 Schemas: Expense, CarrierPayout, ledger entries | Done | Database Architect | Implemented; deviations from §18/§19 recorded in DATABASE_SCHEMA App. E (no Carrier model, carrierName identifier, payoutReference, status enum) |
+| 3.3 Cost configuration (product, packaging, shipping, return, fees, other) | Done | Full-Stack Engineer | GET/PATCH /finance/settings (Owner/Admin PATCH); per-order snapshots win, delivered/returned fall back to defaults (500/2500/2500) |
+| 3.4 Profit engine: per-order + aggregate gross/net profit with breakdown | Done | Backend Engineer | Delivered basis; gross excludes fees; net = gross − ads − fees − other; every figure carries its breakdown. Fixture net 6,300 verified to the centime |
+| 3.5 Ad-cost allocation: per-order / per-delivered / revenue-based / manual | Done | Backend Engineer | Default per_delivered_order; remainder to LARGEST order (differs from SYSTEM_ARCHITECTURE §7.2); per-expense allocation overrides supported. Default still awaiting Waha's explicit confirmation |
+| 3.6 Financial ledger + COD reconciliation workflow | Done | Backend Engineer | Append-only ledger; settlement ONLY via explicit CarrierPayout (Owner/Admin); partial payout leaves remainder outstanding; double-settle rejected 422; dispute reverses via ledger entries |
+| 3.7 Returns in finance: excluded from collected revenue, costed once | Done | Backend Engineer | Returned = 0 revenue, product/packaging/outbound/return costs counted exactly once (TESTING_STRATEGY fixture normative over API docs §10.6); POST /finance/returns/:orderId records it, reverses settlement if settled; superseded in Phase 5 |
+| 3.8 Dashboard analytics from real backend data | Done | Full-Stack Engineer | NEW in QA: GET /dashboard/overview, /analytics/orders|revenue|delivery-performance|customers, /carriers — all real aggregations, empty workspace returns zeros/empty series. Dashboard kpis use the frontend's field names (realisedProfit = settled-basis net, expectedProfit, outstandingCod, overdueCod) |
+| 3.9 Frontend: Finance + Analytics pages, reconciliation views | Done | Frontend Engineer | Finance/Reconciliation/Analytics/Dashboard pages wired to the real endpoints; returned/cancelled profit rows stay visible with 0 revenue + cost breakdown; carrier filter/payout modal fixed to use real carrierId only when set (never `name:<name>` as carrierId); by-carrier rows show payout carrierName, returnRate not deliveryRate |
+| 3.10 Docs: finance rules + rounding policy | Done | Architect | API docs §9.1/§9.2/§10/§11 rewritten to the implemented API (delivered basis, *Minor keys, carrierName, Owner/Admin payouts, remainder-to-largest, returned-cost rule, /finance/settings, /finance/returns, new dashboard/analytics/carriers endpoints); DATABASE_SCHEMA §18/§18.1/§19 + App. E updated |
+| Phase 3 exit gate: centime-level finance fixtures green, reconciliation verified | Done | Architect | 174/174 server tests green (19 files, incl. 12 dashboard/analytics + 1 parallel-creation race regression test), client build + lint clean, live smoke 67/67. Transient 409 flake diagnosed (customer upsert race, keyPattern {workspaceId,phone}) and FIXED with atomic upsert + regression test. Gate PASSED 2026-12-10 — see GOAL.md. Ad-allocation default + rounding policy still await Waha's explicit confirmation |
 
 ## Phase 4 — Integrations
 

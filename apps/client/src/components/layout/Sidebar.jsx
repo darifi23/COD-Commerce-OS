@@ -1,23 +1,32 @@
 import { NavLink } from 'react-router-dom'
-import { ChevronsLeft, LayoutDashboard, Package, Settings, ShoppingCart, User, Users, X } from 'lucide-react'
+import { BarChart3, ChevronsLeft, LayoutDashboard, Package, Scale, Settings, ShoppingCart, User, Users, Wallet, X } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { isAtLeast } from '../../lib/permissions'
 import { cn } from '../../lib/utils'
 
 // Phase 2 navigation: Dashboard, Orders, Products, Customers, Team, Settings.
+// Phase 3 adds Finance, Reconciliation, Analytics — Manager+ only
+// (minRole 'manager'); the backend re-checks every finance call.
 const NAV_ITEMS = [
   { to: '/dashboard', key: 'nav.dashboard', icon: LayoutDashboard },
   { to: '/orders', key: 'nav.orders', icon: ShoppingCart },
   { to: '/products', key: 'nav.products', icon: Package },
   { to: '/customers', key: 'nav.customers', icon: User },
+  { to: '/finance', key: 'nav.finance', icon: Wallet, minRole: 'manager' },
+  { to: '/reconciliation', key: 'nav.reconciliation', icon: Scale, minRole: 'manager' },
+  { to: '/analytics', key: 'nav.analytics', icon: BarChart3, minRole: 'manager' },
   { to: '/team', key: 'nav.team', icon: Users },
   { to: '/settings', key: 'nav.settings', icon: Settings },
 ]
 
 function NavContent({ collapsed, onNavigate }) {
   const { t } = useLanguage()
+  const { role } = useWorkspace()
+  const visibleItems = NAV_ITEMS.filter((item) => !item.minRole || isAtLeast(role, item.minRole))
   return (
     <nav className="mt-4 space-y-1 px-2" aria-label="Main">
-      {NAV_ITEMS.map(({ to, key, icon: Icon }) => (
+      {visibleItems.map(({ to, key, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}

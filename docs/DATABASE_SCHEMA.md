@@ -790,8 +790,8 @@ bulk, fees, rent, salaries, other operational spend. The other half of profit.
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
-| `type` | String, enum `['advertising','packaging','shipping','fees','rent','salaries','software','other']` | required | |
-| `category` | String, trim, maxlength 100 | optional | Free-text sub-category (e.g. `Meta Ads`, `TikTok Ads`) |
+| `type` | String, enum `['advertising','packaging','shipping','return_shipping','fees','rent','salaries','software','tools','other']` | required | |
+| `category` | String, trim, maxlength 100 | optional | Free-text sub-category (e.g. `Meta Ads`, `TikTok Ads`) — and, on write, an accepted alias for `type` (validated against the same enum); the API accepts either spelling. |
 | `amountMinor` | Number (integer) | required, `min: 1` | Always positive; direction is in `type`/ledger treatment, not a negative sign |
 | `currency` | String | default `'MAD'` | |
 | `date` | Date | required | The date the expense applies to (not necessarily `createdAt`) — profit is computed by `date` |
@@ -837,6 +837,19 @@ order snapshots**, never from a stored `profit` field on the order. The
 `financeService.computeOrderProfit(orderId)` function is the single
 implementation, with the breakdown returned alongside the total.
 
+**Phase 3 profit rule (implemented, 2026-12-10 — see Appendix E):**
+basis is **delivered** revenue (`deliveredCodMinor`, delivered orders
+only); `grossProfit = delivered revenue − product − packaging −
+outbound shipping − return shipping` (fees are NOT in gross);
+`netProfit = grossProfit − allocated ads − fees − other expenses`.
+Returned orders contribute 0 revenue and their product, packaging,
+outbound and return shipping costs are counted exactly once as sunk
+costs (TESTING_STRATEGY fixture, net 6,300 centimes — normative over
+the earlier API-docs note). Ad-allocation remainder centimes go to the
+LARGEST order. Per-order costs use the order's snapshots when set
+(> 0); delivered/returned orders fall back to the workspace finance
+defaults (packaging 500, outbound 2500, return 2500).
+
 ---
 
 ## 19. CarrierPayouts
@@ -844,24 +857,44 @@ implementation, with the breakdown returned alongside the total.
 One settlement from a carrier: the carrier's statement for a period, matched
 against delivered orders. This is where COD becomes cash.
 
+**Implemented shape (Phase 3, 2026-12-10 — differs from the draft below;
+see Appendix E).** There is no `Carrier` collection in Phase 3, so
+`carrierName` (string) is the required carrier identifier and
+`carrierId` is an optional free-form string reference (kept for a
+future Carrier model). `payoutReference` (not `payoutNumber`) is unique
+per workspace. `periodStart` / `periodEnd` are optional. `status` ∈
+`['pending','received','disputed']` (default `'received'`; a PATCH to
+`confirmed` is stored as `received`). `amountMinor` is the payout
+total; `expectedAmountMinor` is Σ `deliveredCodMinor` of the allocated
+orders; `receivedAmountMinor` equals `amountMinor`. `lines` carry
+`{ orderId, orderNumber, expectedMinor, receivedMinor, status, note }`
+with `status` ∈ `['matched','missing','amount_mismatch','duplicate',
+'unexpected']` (bounded, max 1000 lines). `outstandingMinor` =
+`expectedAmountMinor − amountMinor − feesMinor` (floored at 0).
+`reconciledBy` / `reconciledAt` are set on creation.
+
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
-| `carrierId` | ObjectId → `Carrier` | required | |
-| `payoutNumber` | String | required | Unique per workspace |
-| `periodStart` / `periodEnd` | Date | required | Settlement period |
-| `status` | String, enum `['pending','partially_reconciled','reconciled','disputed']` | required, default `'pending'` | |
-| `expectedAmountMinor` | Number (integer) | required | Σ `deliveredCodMinor` of the orders the carrier *should* have settled in this period |
-| `receivedAmountMinor` | Number (integer) | required | What the carrier actually paid (bank transfer / statement) |
+| `carrierName` | String, trim, maxlength 100 | required | The carrier identifier in Phase 3 (no Carrier model) |
+| `carrierId` | String | default `null` | Optional free-form reference for a future Carrier model |
+| `payoutReference` | String, trim, maxlength 200 | required | Unique per workspace |
+| `payoutDate` | Date | required | |
+| `periodStart` / `periodEnd` | Date | default `null` | Settlement period (optional in Phase 3) |
+| `status` | String, enum `['pending','received','disputed']` | required, default `'received'` | |
+| `amountMinor` | Number (integer) | required | Payout total; allocations must sum to it |
+| `expectedAmountMinor` | Number (integer) | required | Σ `deliveredCodMinor` of the allocated orders |
+| `receivedAmountMinor` | Number (integer) | required | Equals `amountMinor` |
 | `feesMinor` | Number (integer) | default `0` | Carrier fees deducted from the payout |
 | `currency` | String | default `'MAD'` | |
 | `statementKey` | String | optional | S3 key of the carrier's statement file |
-| `lines` | `[{ orderId, shipmentId, trackingNumber, expectedMinor, receivedMinor, status, note }]` | default `[]` | **Bounded** (max 1000 lines; larger payouts are split into multiple payout rows by period). `status` enum: `['matched','missing','amount_mismatch','duplicate','unexpected']` |
-| `outstandingMinor` | Number (integer) | default `0` | `expectedAmountMinor − receivedAmountMinor − feesMinor` (recomputed on every line change) |
-| `reconciledBy` / `reconciledAt` | ObjectId → `User` / Date | default `null` | |
+| `lines` | `[{ orderId, orderNumber, expectedMinor, receivedMinor, status, note }]` | default `[]` | **Bounded** (max 1000 lines; larger payouts are split into multiple payout rows by period). `status` enum: `['matched','missing','amount_mismatch','duplicate','unexpected']` |
+| `outstandingMinor` | Number (integer) | default `0` | `expectedAmountMinor − amountMinor − feesMinor` (floored at 0) |
+| `reconciledBy` / `reconciledAt` | ObjectId → `User` / Date | default `null` | Set on creation |
+| `createdBy` | ObjectId → `User` | required | |
 
-**Indexes:** `{ workspaceId: 1, payoutNumber: 1 }` unique;
-`{ workspaceId: 1, carrierId: 1, periodStart: -1 }`;
+**Indexes:** `{ workspaceId: 1, payoutReference: 1 }` unique;
+`{ workspaceId: 1, carrierName: 1, payoutDate: -1 }`;
 `{ workspaceId: 1, status: 1, createdAt: -1 }`.
 
 **Decisions / risks:** reconciliation is a **matching** process, not a blind
@@ -870,7 +903,9 @@ until resolved; only `matched` lines move their order to
 `paymentStatus: 'settled'` and write a `settled_cod` ledger entry (§18.1).
 The outstanding carrier balance shown on Finance is
 `Σ deliveredCodMinor − Σ settledMinor` per carrier — computed live, never a
-stored field that can drift.
+stored field that can drift. Payout creation/import/dispute are
+**Owner/Admin only** (stricter than the §6.3 matrix "Manager+");
+settling money is the highest-risk finance action.
 
 ---
 
@@ -1184,3 +1219,97 @@ schema stays normative; these are recorded deviations, not silent edits.
   `importedRows` (= `createdCount`), `duplicateRows` (= `duplicateCount`),
   `errorRows` (= `errorCount`) and `skippedRows` (= `duplicateCount`),
   plus `storeId` and `defaultSource`, which §8.4 does not list.
+
+## Appendix E — Phase 3 implementation notes (2026-12-10)
+
+What Phase 3 actually built, where it differs from the draft above and
+from the API docs as written before this phase. The schema stays
+normative; these are recorded deviations, not silent edits.
+
+- **Collections actually exercised in Phase 3:** Expenses,
+  LedgerEntries, CarrierPayouts — plus the Phase 1/2 collections.
+  Shipments, Carriers and Returns stay schema-only until Phases 4/5.
+- **Profit basis is DELIVERED, not realised/settled** (§18.1, API docs
+  §10.6). `grossProfit = delivered revenue − product − packaging −
+  outbound shipping − return shipping` (fees are NOT in gross);
+  `netProfit = grossProfit − allocated ads − fees − other expenses`.
+  Settled revenue is reported separately (`revenue.settled`,
+  `breakdown.settledNetProfit`); the Dashboard's `realisedProfit` is
+  the settled-basis net profit and `expectedProfit` is the
+  delivered-but-unsettled profit.
+- **Returned-order cost rule — the TESTING_STRATEGY fixture wins**
+  (§18.1). A returned order contributes 0 revenue and its product,
+  packaging, outbound shipping and return shipping costs are counted
+  exactly once as sunk costs (fixture: product cost 27,000 includes
+  returned #1003; net profit 6,300). This overrides the API docs §10.6
+  note that returned orders appear only in `returnShippingCost`, and
+  the §13 note that product cost counts only for
+  `damaged`/`lost`/`unrecoverable` dispositions (Phase 3 has no
+  dispositions — the full Returns module is Phase 5).
+- **Ad-allocation remainder goes to the LARGEST order** (§18.1). Ties:
+  earliest `createdAt`, then smallest `_id`. This differs from
+  SYSTEM_ARCHITECTURE §7.2 (remainder to the earliest order). The
+  workspace default is `per_delivered_order`; `per_delivered` is
+  accepted as an alias. The default and the half-up per-line rounding
+  policy are documented defaults still awaiting Waha's explicit
+  confirmation.
+- **Per-order cost fallbacks.** A delivered/returned order with no
+  cost snapshot (> 0) falls back to the workspace finance defaults
+  (packaging 500, outbound shipping 2500, return shipping 2500);
+  cancelled/in-flight orders use snapshots only.
+- **No Carrier model; `carrierName` is the carrier identifier** (§19).
+  `CarrierPayout.carrierId` is an optional free-form string, not an
+  ObjectId → `Carrier`; `payoutReference` replaces `payoutNumber`;
+  `periodStart`/`periodEnd` are optional; `status` ∈
+  `['pending','received','disputed']` (a PATCH to `confirmed` is stored
+  as `received`). `GET /carriers` returns the distinct carriers seen
+  in payouts/orders — a carrier known only by name has
+  `carrierId: null` and `id: "name:<carrierName>"`.
+- **Payouts are Owner/Admin only** (§19, API docs §10.3). The §6.3
+  matrix says Manager+ may reconcile payouts; the Phase 3 brief
+  restricts payout create/import/dispute to Owner/Admin because
+  settling money is the highest-risk finance action. Finance reads are
+  `FINANCE_READ` (Owner/Admin/Manager/Viewer; Operator gets 403).
+- **No `settlementStatus` field.** Settlement is derived from
+  `paymentStatus` (`settled` only after a matched payout,
+  `collected` while delivered COD waits). Reconciliation summaries use
+  `*Minor` keys (`expectedCodMinor`, `deliveredCodMinor`,
+  `settledMinor`, `outstandingMinor`, `overdueMinor`, 7-day overdue
+  threshold). By-carrier profit rows carry `returnRate`, not
+  `deliveryRate`.
+- **Phase 3 return recording mutates the order's money snapshots**
+  (§13). `POST /finance/returns/:orderId` sets the order `returned`
+  and zeroes `deliveredCodMinor`/`settledMinor` (with reversal ledger
+  entries preserving history), and does NOT restore stock — stock
+  restoration and dispositions belong to the Phase 5 Returns module,
+  which supersedes this endpoint. The bare order transition to
+  `returned` stays rejected.
+- **Expense `category`/`type` dual spelling** (§18). The API accepts
+  either spelling for the expense type enum; the public expense shape
+  carries both `amount` and `amountMinor`. `category` values include
+  `return_shipping`, `software` and `tools`.
+- **Dashboard/analytics are new in Phase 3 QA** (API docs §11).
+  `GET /dashboard/overview`, `GET /analytics/orders|revenue|
+  delivery-performance|customers` and `GET /carriers` did not exist
+  when the frontend was built; they were added by the QA integrator
+  with the shapes the frontend already consumed (Dashboard `kpis`
+  field names kept as-is). Analytics series bucket orders by
+  `createdAt`; revenue-series `netProfit` sums per-order net profit
+  and excludes workspace-level fee/other expenses not attributable to
+  one order (the aggregate profit report is authoritative).
+- **Parallel order creation hit a transient 409 — diagnosed and fixed
+  in Phase 3 QA** (see the Phase 3 QA report). The duplicate-key error
+  handler logs `keyPattern` / `keyValue` server-side
+  (`middleware/errorHandler.js`); the captured line was
+  `Duplicate key error { path: '/api/v1/orders', keyPattern:
+  { workspaceId: 1, phone: 1 }, keyValue: { …, phone:
+  '+212612345678' } }` — the `customers_workspace_phone_unique`
+  index. Cause: `upsertByPhone` did find-then-create, so simultaneous
+  creates for the same phone raced (probe: 1 × 201, 11 × 409).
+  `nextOrderNumber` itself is atomic (`$inc`) and was not the cause.
+  Fix: a single atomic `findOneAndUpdate` upsert in
+  `customersService.js`, with a regression test
+  (`tests/order-creation-race.test.js`: 12 parallel same-phone creates
+  all succeed, 1 customer). The handler now also names the LAST key of
+  a compound `keyPattern` (`phone`, not `workspaceId`) in the 409
+  message, which previously misled every reader.

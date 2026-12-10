@@ -20,6 +20,7 @@ import Workspace from '../models/Workspace.js';
 import { upsertByPhone, recomputeMetrics, splitName } from './customersService.js';
 import { adjustStock } from './productsService.js';
 import { writeAudit } from '../utils/audit.js';
+import { writeLedgerEntry } from '../utils/ledger.js';
 import { publicOrder, publicOrderEvent } from '../utils/serializers.js';
 import { parsePagination, buildMeta } from '../../../../packages/shared/src/pagination.js';
 
@@ -320,6 +321,20 @@ export async function createOrder(workspaceId, actor, data, opts = {}) {
     note: duplicateOfOrderId ? `Possible duplicate of ${duplicate.order.orderNumber}` : '',
     metadata: duplicateOfOrderId ? { duplicateOfOrderId: String(duplicateOfOrderId) } : {},
   });
+  // Phase 3: order placed → expected COD (a receivable, not revenue).
+  await writeLedgerEntry({
+    workspaceId,
+    orderId: order._id,
+    type: 'expected_cod',
+    amountMinor: order.totalMinor,
+    currency: order.currency,
+    date: new Date(),
+    idempotencyKey: `order:${order._id}:created`,
+    source: 'order_created',
+    reference: order.orderNumber,
+    note: `Expected COD for ${order.orderNumber}`,
+    createdBy: actor?.id ? new mongoose.Types.ObjectId(actor.id) : null,
+  });
   await recomputeMetrics(workspaceId, customer._id);
   await writeAudit({
     workspaceId,
@@ -499,6 +514,23 @@ export async function transitionOrder(workspaceId, actor, role, orderId, to, not
   if (to === 'no_answer') order.confirmationAttempts += 1;
   order.status = to;
   await order.save();
+  if (to === 'delivered') {
+    // Phase 3: delivered COD is a ledger event (still not cash — only a
+    // matched CarrierPayout settles it). Idempotent: a re-run writes nothing.
+    await writeLedgerEntry({
+      workspaceId,
+      orderId: order._id,
+      type: 'delivered_cod',
+      amountMinor: order.deliveredCodMinor,
+      currency: order.currency,
+      date: now,
+      idempotencyKey: `order:${order._id}:delivered`,
+      source: 'order_transition',
+      reference: order.orderNumber,
+      note: `Delivered COD for ${order.orderNumber}`,
+      createdBy: actor?.id ? new mongoose.Types.ObjectId(actor.id) : null,
+    });
+  }
   if (to === 'cancelled') await releaseStock(workspaceId, order, actor);
   const eventType =
     to === 'delivered'
