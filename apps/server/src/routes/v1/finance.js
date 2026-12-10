@@ -70,17 +70,26 @@ const ownerAdmin = requireRole('owner', 'admin');
 
 // ---- Finance settings ----
 
-router.get('/settings', readFinance, asyncHandler(async (req, res) => {
-  const settings = await financeService.getFinanceSettings(req.workspaceId);
-  return sendSuccess(res, { settings });
-}));
+router.get(
+  '/settings',
+  readFinance,
+  asyncHandler(async (req, res) => {
+    const settings = await financeService.getFinanceSettings(req.workspaceId);
+    return sendSuccess(res, { settings });
+  }),
+);
 
 router.patch(
   '/settings',
   ownerAdmin,
   validate(financeSettingsSchema),
   asyncHandler(async (req, res) => {
-    const settings = await financeService.updateFinanceSettings(req.workspaceId, req.user, req.body, auditMeta(req));
+    const settings = await financeService.updateFinanceSettings(
+      req.workspaceId,
+      req.user,
+      req.body,
+      auditMeta(req),
+    );
     return sendSuccess(res, { settings });
   }),
 );
@@ -107,25 +116,39 @@ router.post(
   }),
 );
 
-router.get('/expenses/:id', readFinance, asyncHandler(async (req, res) => {
-  const expense = await financeService.getExpense(req.workspaceId, req.params.id);
-  return sendSuccess(res, { expense: publicExpense(expense) });
-}));
+router.get(
+  '/expenses/:id',
+  readFinance,
+  asyncHandler(async (req, res) => {
+    const expense = await financeService.getExpense(req.workspaceId, req.params.id);
+    return sendSuccess(res, { expense: publicExpense(expense) });
+  }),
+);
 
 router.patch(
   '/expenses/:id',
   ownerAdmin,
   validate(updateExpenseSchema),
   asyncHandler(async (req, res) => {
-    const expense = await financeService.updateExpense(req.workspaceId, req.user, req.params.id, req.body, auditMeta(req));
+    const expense = await financeService.updateExpense(
+      req.workspaceId,
+      req.user,
+      req.params.id,
+      req.body,
+      auditMeta(req),
+    );
     return sendSuccess(res, { expense: publicExpense(expense) });
   }),
 );
 
-router.delete('/expenses/:id', ownerAdmin, asyncHandler(async (req, res) => {
-  await financeService.voidExpense(req.workspaceId, req.user, req.params.id, auditMeta(req));
-  return sendSuccess(res, { deleted: true });
-}));
+router.delete(
+  '/expenses/:id',
+  ownerAdmin,
+  asyncHandler(async (req, res) => {
+    await financeService.voidExpense(req.workspaceId, req.user, req.params.id, auditMeta(req));
+    return sendSuccess(res, { deleted: true });
+  }),
+);
 
 // ---- Ledger (append-only: no PATCH/DELETE routes exist by design) ----
 
@@ -134,16 +157,32 @@ router.get(
   readFinance,
   validate(ledgerQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
-    const { items } = await financeService.listLedger(req.workspaceId, { ...req.query, page: '1', limit: '100' });
-    const header = 'id,workspaceId,orderId,expenseId,payoutId,type,amountMinor,direction,status,currency,date,source,reference,note,createdAt';
+    const { items } = await financeService.listLedger(req.workspaceId, {
+      ...req.query,
+      page: '1',
+      limit: '100',
+    });
+    const header =
+      'id,workspaceId,orderId,expenseId,payoutId,type,amountMinor,direction,status,currency,date,source,reference,note,createdAt';
     const rows = items.map((e) => {
       const p = publicLedgerEntry(e);
       const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       return [
-        p.id, p.workspaceId, p.orderId ?? '', p.expenseId ?? '', p.payoutId ?? '', p.type,
-        p.amountMinor, p.direction, p.status, p.currency,
-        p.date ? new Date(p.date).toISOString() : '', p.source ?? '', p.reference ?? '',
-        esc(p.note), p.createdAt ? new Date(p.createdAt).toISOString() : '',
+        p.id,
+        p.workspaceId,
+        p.orderId ?? '',
+        p.expenseId ?? '',
+        p.payoutId ?? '',
+        p.type,
+        p.amountMinor,
+        p.direction,
+        p.status,
+        p.currency,
+        p.date ? new Date(p.date).toISOString() : '',
+        p.source ?? '',
+        p.reference ?? '',
+        esc(p.note),
+        p.createdAt ? new Date(p.createdAt).toISOString() : '',
       ].join(',');
     });
     await writeAudit({
@@ -273,7 +312,14 @@ router.post(
       const orderNumber = row.orderNumber || row.order_number || row.order;
       const amountMinor = Number.parseInt(row.amountMinor || row.amount_minor || row.amount, 10);
       if (!payoutReference || !orderNumber || !Number.isInteger(amountMinor) || amountMinor <= 0) {
-        exceptions.push({ type: 'unmatched_payout_line', row: i + 2, orderNumber: orderNumber || null, expected: null, settled: null, reason: 'Missing payoutReference, orderNumber or a positive integer amountMinor' });
+        exceptions.push({
+          type: 'unmatched_payout_line',
+          row: i + 2,
+          orderNumber: orderNumber || null,
+          expected: null,
+          settled: null,
+          reason: 'Missing payoutReference, orderNumber or a positive integer amountMinor',
+        });
         continue;
       }
       if (!byReference.has(payoutReference)) byReference.set(payoutReference, []);
@@ -283,16 +329,33 @@ router.post(
     for (const [payoutReference, lines] of byReference.entries()) {
       const allocations = [];
       for (const line of lines) {
-        const order = await Order.findOne({ workspaceId: req.workspaceId, orderNumber: line.orderNumber, deletedAt: null })
+        const order = await Order.findOne({
+          workspaceId: req.workspaceId,
+          orderNumber: line.orderNumber,
+          deletedAt: null,
+        })
           .select('_id orderNumber status paymentStatus deliveredCodMinor settledMinor')
           .lean();
         if (!order || order.status !== 'delivered') {
-          exceptions.push({ type: 'unmatched_payout_line', orderNumber: line.orderNumber, expected: order?.deliveredCodMinor ?? null, settled: null, reason: order ? `Order is '${order.status}', not delivered` : 'No such order in this workspace' });
+          exceptions.push({
+            type: 'unmatched_payout_line',
+            orderNumber: line.orderNumber,
+            expected: order?.deliveredCodMinor ?? null,
+            settled: null,
+            reason: order ? `Order is '${order.status}', not delivered` : 'No such order in this workspace',
+          });
           continue;
         }
         const outstanding = (order.deliveredCodMinor ?? 0) - (order.settledMinor ?? 0);
         if (line.amountMinor > outstanding) {
-          exceptions.push({ type: 'over_paid', orderId: String(order._id), orderNumber: line.orderNumber, expected: outstanding, settled: line.amountMinor, reason: `Line amount exceeds outstanding ${outstanding}` });
+          exceptions.push({
+            type: 'over_paid',
+            orderId: String(order._id),
+            orderNumber: line.orderNumber,
+            expected: outstanding,
+            settled: line.amountMinor,
+            reason: `Line amount exceeds outstanding ${outstanding}`,
+          });
           continue;
         }
         allocations.push({ orderId: String(order._id), amountMinor: line.amountMinor });
@@ -308,10 +371,20 @@ router.post(
         );
         created.push(publicPayout(payout));
       } catch (err) {
-        exceptions.push({ type: 'unmatched_payout_line', orderNumber: null, expected: null, settled: null, reason: `Payout ${payoutReference}: ${err.message}` });
+        exceptions.push({
+          type: 'unmatched_payout_line',
+          orderNumber: null,
+          expected: null,
+          settled: null,
+          reason: `Payout ${payoutReference}: ${err.message}`,
+        });
       }
     }
-    return sendSuccess(res, { payouts: created, exceptions, matched: created.length, unmatched: exceptions.length }, 202);
+    return sendSuccess(
+      res,
+      { payouts: created, exceptions, matched: created.length, unmatched: exceptions.length },
+      202,
+    );
   }),
 );
 
@@ -325,33 +398,66 @@ router.post(
   }),
 );
 
-router.get('/carrier-payouts/:id', readFinance, asyncHandler(async (req, res) => {
-  const payout = await financeService.getPayout(req.workspaceId, req.params.id);
-  return sendSuccess(res, { payout: publicPayout(payout), allocations: publicPayout(payout).allocations });
-}));
+router.get(
+  '/carrier-payouts/:id',
+  readFinance,
+  asyncHandler(async (req, res) => {
+    const payout = await financeService.getPayout(req.workspaceId, req.params.id);
+    return sendSuccess(res, { payout: publicPayout(payout), allocations: publicPayout(payout).allocations });
+  }),
+);
 
 router.patch(
   '/carrier-payouts/:id',
   ownerAdmin,
   validate(updatePayoutSchema),
   asyncHandler(async (req, res) => {
-    const payout = await financeService.updatePayout(req.workspaceId, req.user, req.params.id, req.body, auditMeta(req));
+    const payout = await financeService.updatePayout(
+      req.workspaceId,
+      req.user,
+      req.params.id,
+      req.body,
+      auditMeta(req),
+    );
     return sendSuccess(res, { payout: publicPayout(payout) });
   }),
 );
 
 // ---- Returns (finance recording) ----
-// Not in API docs §10: the bare order transition to `returned` is rejected
-// (DATABASE_SCHEMA §8.1) and the full Returns module is Phase 5. This
-// endpoint records the finance effect of a return today; Phase 5 supersedes
-// it with full Return records. Documented in the Phase 3 delivery report.
+// SUPERSEDED by the Phase 5 Returns module (/api/v1/returns — full
+// workflow: request → approve → receive/restock → exchange/refund, with
+// Return records). This endpoint is KEPT WORKING for backwards
+// compatibility: it records only the finance effect of a return, via the
+// same financeService.recordReturn the Returns module reuses, so the two
+// paths can never double-count each other (shared ledger idempotency
+// keys). New integrations should use /api/v1/returns.
 router.post(
   '/returns/:orderId',
   manageFinance,
   validate(recordReturnSchema),
   asyncHandler(async (req, res) => {
-    const order = await financeService.recordReturn(req.workspaceId, req.user, req.params.orderId, req.body, auditMeta(req));
-    return sendSuccess(res, { order: { id: String(order._id), orderNumber: order.orderNumber, status: order.status, paymentStatus: order.paymentStatus, deliveredCodMinor: order.deliveredCodMinor, settledMinor: order.settledMinor, returnShippingCostMinor: order.returnShippingCostMinor } }, 200);
+    const order = await financeService.recordReturn(
+      req.workspaceId,
+      req.user,
+      req.params.orderId,
+      req.body,
+      auditMeta(req),
+    );
+    return sendSuccess(
+      res,
+      {
+        order: {
+          id: String(order._id),
+          orderNumber: order.orderNumber,
+          status: order.status,
+          paymentStatus: order.paymentStatus,
+          deliveredCodMinor: order.deliveredCodMinor,
+          settledMinor: order.settledMinor,
+          returnShippingCostMinor: order.returnShippingCostMinor,
+        },
+      },
+      200,
+    );
   }),
 );
 

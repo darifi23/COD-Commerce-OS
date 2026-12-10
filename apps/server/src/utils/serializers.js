@@ -404,3 +404,110 @@ export function publicPayout(payout) {
     updatedAt: p.updatedAt,
   };
 }
+
+// ---- Phase 5 serializers ----
+
+export function publicAutomationRule(rule) {
+  if (!rule) return null;
+  const r = typeof rule.toObject === 'function' ? rule.toObject() : rule;
+  return {
+    id: String(r._id),
+    workspaceId: String(r.workspaceId),
+    name: r.name,
+    templateKey: r.templateKey ?? null,
+    trigger: r.trigger,
+    conditions: r.conditions ?? [],
+    actions: r.actions ?? [],
+    enabled: r.enabled,
+    createdBy: r.createdBy ? String(r.createdBy) : null,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export function publicAutomationRun(run) {
+  if (!run) return null;
+  const r = typeof run.toObject === 'function' ? run.toObject() : run;
+  return {
+    id: String(r._id),
+    workspaceId: String(r.workspaceId),
+    ruleId: String(r.ruleId),
+    triggerEvent: r.triggerEvent,
+    orderId: r.orderId ? String(r.orderId) : null,
+    eventId: r.eventId ?? null,
+    status: r.status,
+    attempts: r.attempts ?? 0,
+    maxAttempts: r.maxAttempts ?? 3,
+    depth: r.depth ?? 0,
+    error: r.error ?? null,
+    result: r.result ?? null,
+    idempotencyKey: r.idempotencyKey,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export function publicAutomationTask(task) {
+  if (!task) return null;
+  const t = typeof task.toObject === 'function' ? task.toObject() : task;
+  return {
+    id: String(t._id),
+    workspaceId: String(t.workspaceId),
+    orderId: t.orderId ? String(t.orderId) : null,
+    ruleId: t.ruleId ? String(t.ruleId) : null,
+    runId: t.runId ? String(t.runId) : null,
+    title: t.title,
+    note: t.note ?? '',
+    dueAt: t.dueAt ?? null,
+    status: t.status,
+    completedAt: t.completedAt ?? null,
+    createdBy: t.createdBy ? String(t.createdBy) : null,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+  };
+}
+
+export function publicReturn(ret) {
+  if (!ret) return null;
+  const r = typeof ret.toObject === 'function' ? ret.toObject() : ret;
+  return {
+    id: String(r._id),
+    workspaceId: String(r.workspaceId),
+    orderId: String(r.orderId),
+    reason: r.reason,
+    status: r.status,
+    items: (r.items ?? []).map((i) => ({
+      variantId: String(i.variantId),
+      productId: i.productId ? String(i.productId) : null,
+      quantity: i.quantity,
+    })),
+    restock: r.restock,
+    returnShippingMinor: r.returnShippingMinor ?? 0,
+    notes: r.notes ?? '',
+    financeApplied: r.financeApplied ?? false,
+    replacementOrderId: r.replacementOrderId ? String(r.replacementOrderId) : null,
+    requestedBy: r.requestedBy ? String(r.requestedBy) : null,
+    history: r.history ?? [],
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export function publicAIUsage(row) {
+  if (!row) return null;
+  const u = typeof row.toObject === 'function' ? row.toObject() : row;
+  return {
+    id: String(u._id),
+    workspaceId: String(u.workspaceId),
+    provider: u.provider,
+    model: u.model,
+    feature: u.feature,
+    tokensIn: u.tokensIn ?? 0,
+    tokensOut: u.tokensOut ?? 0,
+    costMinor: u.costMinor ?? 0,
+    status: u.status,
+    error: u.error ?? null,
+    requestedBy: u.requestedBy ? String(u.requestedBy) : null,
+    createdAt: u.createdAt,
+  };
+}

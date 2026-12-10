@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   Bar,
   BarChart,
@@ -15,12 +15,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, MessageCircleQuestion } from 'lucide-react'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useLanguage } from '../i18n/LanguageContext'
 import { financeService, defaultFinanceRange } from '../services/finance'
+import { analyticsAdvancedService } from '../services/analyticsAdvanced'
+import { AnalyticsAiPanel } from '../components/ai/AnalyticsAiPanel'
+import { AiModeBadge } from '../components/ai/AiBadge'
 import { canViewFinance } from '../lib/permissions'
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -127,6 +131,66 @@ export function Analytics() {
     staleTime: 60 * 1000,
   })
   const delivery = deliveryQuery.data?.data ?? null
+
+  // -- Advanced analytics (Phase 5, task 5.6) -----------------------------
+  // Cohort / city / product / carrier breakdowns, all from the
+  // implemented backend endpoints GET /analytics/cohorts|cities|
+  // products|carriers (services/analyticsAdvanced.js). Money is
+  // integer centimes (`*Minor` fields).
+  const cohortsQuery = useQuery({
+    queryKey: ['analytics-cohorts', currentWorkspaceId, range],
+    queryFn: () => analyticsAdvancedService.getCohorts(queryArgs),
+    enabled: Boolean(currentWorkspaceId) && canView,
+    retry: false,
+    staleTime: 60 * 1000,
+  })
+  const cohortRows = cohortsQuery.data?.cohorts ?? []
+
+  const byCityQuery = useQuery({
+    queryKey: ['finance-profit-by-city-advanced', currentWorkspaceId, range],
+    queryFn: () => analyticsAdvancedService.getCityBreakdown(queryArgs),
+    enabled: Boolean(currentWorkspaceId) && canView,
+    retry: false,
+    staleTime: 60 * 1000,
+  })
+  const byCity = byCityQuery.data?.cities ?? []
+
+  const byProductQuery = useQuery({
+    queryKey: ['finance-profit-by-product-advanced', currentWorkspaceId, range],
+    queryFn: () => analyticsAdvancedService.getProductBreakdown(queryArgs),
+    enabled: Boolean(currentWorkspaceId) && canView,
+    retry: false,
+    staleTime: 60 * 1000,
+  })
+  const byProduct = byProductQuery.data?.products ?? []
+
+  const byCarrierAdvancedQuery = useQuery({
+    queryKey: ['finance-profit-by-carrier-advanced', currentWorkspaceId, range],
+    queryFn: () => analyticsAdvancedService.getCarrierBreakdown(queryArgs),
+    enabled: Boolean(currentWorkspaceId) && canView,
+    retry: false,
+    staleTime: 60 * 1000,
+  })
+  const byCarrierAdvanced = byCarrierAdvancedQuery.data?.carriers ?? []
+
+  // Natural-language analytics — POST /analytics/natural-language,
+  // answered from real aggregates only, read-only. An unparseable
+  // question (or a write request) comes back 422 and its message is
+  // shown honestly.
+  const [nlQuestion, setNlQuestion] = useState('')
+  const [nlAnswer, setNlAnswer] = useState(null)
+  const [nlError, setNlError] = useState('')
+  const nlMutation = useMutation({
+    mutationFn: (question) => analyticsAdvancedService.askNaturalLanguage(question),
+    onSuccess: (data) => {
+      setNlAnswer(data)
+      setNlError('')
+    },
+    onError: (err) => {
+      setNlAnswer(null)
+      setNlError(apiErrorMessage(err, t('errors.serverError')))
+    },
+  })
 
   if (!canView) {
     return (
@@ -363,7 +427,7 @@ export function Analytics() {
                             <TableCell className="font-medium">{r.name || '—'}</TableCell>
                             <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
                             <TableCell className="text-end">{r.returnRate != null ? `${(r.returnRate * 100).toFixed(1)}%` : '—'}</TableCell>
-                            <TableCell className="text-end">{formatMoney(r.netProfit, 'MAD', locale)}</TableCell>
+                            <TableCell className="text-end">{formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -373,6 +437,236 @@ export function Analytics() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Advanced analytics (Phase 5, task 5.6) */}
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{t('advancedAnalytics.title')}</h2>
+
+            {/* Natural-language query */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageCircleQuestion className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                  {t('advancedAnalytics.nlTitle')}
+                </CardTitle>
+                <CardDescription>{t('advancedAnalytics.nlHint')}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!nlQuestion.trim()) return
+                    nlMutation.mutate(nlQuestion.trim())
+                  }}
+                  className="flex flex-wrap gap-2"
+                >
+                  <FormField label={t('advancedAnalytics.nlQuestion')} htmlFor="nl-question" className="min-w-64 flex-1">
+                    <Input
+                      id="nl-question"
+                      value={nlQuestion}
+                      onChange={(e) => setNlQuestion(e.target.value)}
+                      placeholder={t('advancedAnalytics.nlPlaceholder')}
+                    />
+                  </FormField>
+                  <Button type="submit" disabled={nlMutation.isPending || !nlQuestion.trim()} className="self-end">
+                    {nlMutation.isPending ? <Spinner label={t('common.loading')} /> : t('advancedAnalytics.nlAsk')}
+                  </Button>
+                </form>
+                {nlError ? (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                    {nlError}
+                  </p>
+                ) : null}
+                {nlAnswer ? (
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-ink-700 dark:bg-ink-800/50">
+                    {nlAnswer.understood ? (
+                      <dl className="text-xs text-slate-500 dark:text-slate-400">
+                        <dt className="font-medium text-slate-700 dark:text-slate-200">{t('advancedAnalytics.understoodQuery')}</dt>
+                        {Object.entries(nlAnswer.understood).map(([key, value]) => (
+                          <div key={key} className="flex justify-between gap-2">
+                            <dt>{key}</dt>
+                            <dd dir="ltr">{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t('advancedAnalytics.understoodQuery')}: {nlQuestion}
+                      </p>
+                    )}
+                    <p className="whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-100">{nlAnswer.answer || '—'}</p>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            {/* Cohorts */}
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('advancedAnalytics.cohortsTitle')}</CardTitle>
+                <CardDescription>{t('advancedAnalytics.cohortsHint')}</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {cohortsQuery.isPending ? (
+                  <div className="p-4"><Spinner label={t('common.loading')} /></div>
+                ) : cohortsQuery.isError ? (
+                  <p role="alert" className="px-4 py-6 text-sm text-red-700 dark:text-red-300">
+                    {apiErrorMessage(cohortsQuery.error, t('errors.serverError'))}
+                  </p>
+                ) : cohortRows.length === 0 ? (
+                  <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t('advancedAnalytics.cohort')}</TableHead>
+                          <TableHead className="text-end">{t('advancedAnalytics.customers')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.orders')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.deliveredOrders')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.returnedOrders')}</TableHead>
+                          <TableHead className="text-end">{t('finance.revenue')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.returnRate')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {cohortRows.map((row, i) => (
+                          <TableRow key={row.cohortMonth || i}>
+                            <TableCell className="font-medium" dir="ltr">{row.cohortMonth || '—'}</TableCell>
+                            <TableCell className="text-end">{row.customers ?? '—'}</TableCell>
+                            <TableCell className="text-end">{row.orders ?? '—'}</TableCell>
+                            <TableCell className="text-end">{row.deliveredOrders ?? '—'}</TableCell>
+                            <TableCell className="text-end">{row.returnedOrders ?? '—'}</TableCell>
+                            <TableCell className="text-end">{formatMoney(row.deliveredRevenueMinor ?? 0, 'MAD', locale)}</TableCell>
+                            <TableCell className="text-end">{row.returnRate != null ? `${(row.returnRate * 100).toFixed(1)}%` : '—'}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              {/* City breakdown */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t('advancedAnalytics.cityTitle')}</CardTitle>
+                  <CardDescription>{t('advancedAnalytics.cityHint')}</CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {byCityQuery.isPending ? (
+                    <div className="p-4"><Spinner label={t('common.loading')} /></div>
+                  ) : byCity.length === 0 ? (
+                    <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{t('customers.city')}</TableHead>
+                            <TableHead className="text-end">{t('analytics.deliveredOrders')}</TableHead>
+                            <TableHead className="text-end">{t('analytics.returnRate')}</TableHead>
+                            <TableHead className="text-end">{t('analytics.netProfit')}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {byCity.map((r) => (
+                            <TableRow key={r.city || r.name}>
+                              <TableCell className="font-medium">{r.city || r.name || '—'}</TableCell>
+                              <TableCell className="text-end">{r.deliveredOrders ?? r.totalOrders ?? '—'}</TableCell>
+                              <TableCell className="text-end">{r.returnRate != null ? `${(r.returnRate * 100).toFixed(1)}%` : '—'}</TableCell>
+                              <TableCell className="text-end">{formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Product breakdown */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t('advancedAnalytics.productTitle')}</CardTitle>
+                  <CardDescription>{t('advancedAnalytics.productHint')}</CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {byProductQuery.isPending ? (
+                    <div className="p-4"><Spinner label={t('common.loading')} /></div>
+                  ) : byProduct.length === 0 ? (
+                    <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{t('finance.product')}</TableHead>
+                            <TableHead className="text-end">{t('analytics.deliveredOrders')}</TableHead>
+                            <TableHead className="text-end">{t('finance.revenue')}</TableHead>
+                            <TableHead className="text-end">{t('analytics.deliveredQuantity')}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {byProduct.map((r) => (
+                            <TableRow key={r.productId || r.name}>
+                              <TableCell className="font-medium">{r.name || '—'}</TableCell>
+                              <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
+                              <TableCell className="text-end">{formatMoney(r.deliveredRevenueMinor ?? 0, 'MAD', locale)}</TableCell>
+                              <TableCell className="text-end">{r.deliveredQuantity ?? '—'}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Carrier breakdown (advanced) */}
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('advancedAnalytics.carrierTitle')}</CardTitle>
+                <CardDescription>{t('advancedAnalytics.carrierHint')}</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {byCarrierAdvancedQuery.isPending ? (
+                  <div className="p-4"><Spinner label={t('common.loading')} /></div>
+                ) : byCarrierAdvanced.length === 0 ? (
+                  <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t('finance.carrier')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.deliveredOrders')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.returnRate')}</TableHead>
+                          <TableHead className="text-end">{t('analytics.netProfit')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {byCarrierAdvanced.map((r) => (
+                          <TableRow key={r.carrierId || r.name}>
+                            <TableCell className="font-medium">{r.name || '—'}</TableCell>
+                            <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
+                            <TableCell className="text-end">{r.returnRate != null ? `${(r.returnRate * 100).toFixed(1)}%` : '—'}</TableCell>
+                            <TableCell className="text-end">{formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* AI panel (Phase 5, task 5.5): operational summary + performance explanation + usage */}
+          <AnalyticsAiPanel range={queryArgs} />
         </>
       )}
     </div>

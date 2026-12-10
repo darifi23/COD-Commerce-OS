@@ -40,3 +40,12 @@ export const analyticsCustomersQuerySchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
 });
+
+export const advancedAnalyticsQuerySchema = z.object({
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+});
+
+export const naturalLanguageSchema = z.object({
+  query: z.string().trim().min(1, 'query is required').max(1000),
+});

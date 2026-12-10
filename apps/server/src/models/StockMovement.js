@@ -18,6 +18,7 @@ const stockMovementSchema = new Schema(
         'order_created',
         'order_cancelled',
         'order_returned',
+        'return_restock',
         'manual_adjustment',
         'restock',
         'damage',

@@ -27,6 +27,7 @@ import {
   Spinner,
 } from '../components/ui'
 import { apiErrorMessage, formatMoney } from '../lib/utils'
+import { AnalyticsAiPanel } from '../components/ai/AnalyticsAiPanel'
 
 const SOURCES = ['web', 'youcan', 'shopify', 'whatsapp', 'phone', 'instagram', 'manual']
 // Store management is Owner/Admin only (SYSTEM_ARCHITECTURE.md §6.3:
@@ -249,6 +250,11 @@ export function Dashboard() {
           </div>
         </div>
       ) : null}
+
+      {/* AI panel (Phase 5, task 5.5): operational summary + performance
+          explanation + usage. Manager+ only; read-only, never applies
+          anything automatically. */}
+      <AnalyticsAiPanel />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

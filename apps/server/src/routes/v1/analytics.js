@@ -17,10 +17,19 @@ import {
   getAnalyticsCustomers,
 } from '../../services/analyticsService.js';
 import {
+  getCohorts,
+  getCitiesAnalytics,
+  getProductsAnalytics,
+  getCarriersAnalytics,
+  naturalLanguageQuery,
+} from '../../services/advancedAnalyticsService.js';
+import {
   analyticsOrdersQuerySchema,
   analyticsRevenueQuerySchema,
   deliveryPerformanceQuerySchema,
   analyticsCustomersQuerySchema,
+  advancedAnalyticsQuerySchema,
+  naturalLanguageSchema,
 } from '../../validation/analytics.js';
 
 const router = Router();
@@ -64,6 +73,58 @@ router.get(
   validate(analyticsCustomersQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
     const data = await getAnalyticsCustomers(req.workspaceId, req.query);
+    return sendSuccess(res, data);
+  }),
+);
+
+// ---- Phase 5 advanced analytics (§5.6) ----
+
+router.get(
+  '/cohorts',
+  readFinance,
+  validate(advancedAnalyticsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await getCohorts(req.workspaceId, req.query);
+    return sendSuccess(res, data);
+  }),
+);
+
+router.get(
+  '/cities',
+  readFinance,
+  validate(advancedAnalyticsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await getCitiesAnalytics(req.workspaceId, req.query);
+    return sendSuccess(res, data);
+  }),
+);
+
+router.get(
+  '/products',
+  readFinance,
+  validate(advancedAnalyticsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await getProductsAnalytics(req.workspaceId, req.query);
+    return sendSuccess(res, data);
+  }),
+);
+
+router.get(
+  '/carriers',
+  readFinance,
+  validate(advancedAnalyticsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await getCarriersAnalytics(req.workspaceId, req.query);
+    return sendSuccess(res, data);
+  }),
+);
+
+router.post(
+  '/natural-language',
+  readFinance,
+  validate(naturalLanguageSchema),
+  asyncHandler(async (req, res) => {
+    const data = await naturalLanguageQuery(req.workspaceId, req.body.query);
     return sendSuccess(res, data);
   }),
 );

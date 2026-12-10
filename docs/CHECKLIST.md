@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-10 (Phase 4 complete, exit gate PARTIAL — mock E2E green, live provider E2E blocked; Phases 5–6 not started).
+> Last updated: 2026-12-10 (Phase 5 complete, exit gate PARTIAL — mock E2E green, live provider E2E blocked; Phase 6 not started).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -95,15 +95,15 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 5.1 Automation engine: trigger + conditions + actions + history + retry + errors | Not started | Backend Engineer | Depends on Phase 4 gate |
-| 5.2 Starter automations: confirmation message, high-value follow-up, no-answer retry | Not started | Full-Stack Engineer | Depends on 5.1 |
-| 5.3 Returns management: workflow, reasons, restock, return cost in finance | Not started | Full-Stack Engineer | |
-| 5.4 AI Gateway: provider-agnostic, usage/cost tracking, workspace limits, data minimisation | Not started | Backend Engineer | Provider + budget approved by user |
-| 5.5 First AI features: message suggestions, risk insights, summaries, explanations | Not started | Full-Stack Engineer | No auto-execution, ever |
-| 5.6 Advanced analytics + read-only natural-language analytics | Not started | Full-Stack Engineer | Depends on 5.4 |
-| 5.7 Frontend: Automation + Returns pages, AI panels with usage display | Not started | Frontend Engineer | Depends on 5.1–5.6 |
-| 5.8 Docs: automation reference, AI Gateway docs, AI limits + cost policy | Not started | Architect | |
-| Phase 5 exit gate: automation + AI Gateway tests green, limits demonstrated | Not started | Architect | Gate |
+| 5.1 Automation engine: trigger + conditions + actions + history + retry + errors | Done | Backend Engineer + QA Engineer | Triggers `order_created, order_status_changed, order_delivered, order_no_answer, order_returned, order_high_value` (high-value ≥ 50000 centimes); actions `send_whatsapp_template, create_task, send_internal_note, add_order_note, set_order_tag` (flat objects); loop guard depth > 3; idempotency `ruleId:orderId:eventId`; retries via `automation.run` job, 3 attempts then `dead`; 11/11 tests |
+| 5.2 Starter automations: confirmation message, high-value follow-up, no-answer retry | Done | Backend Engineer + QA Engineer | `POST /automation/rules/templates/seed` idempotent on `templateKey`, 3 templates, all disabled by default; high-value template fires on a 74700-centime order in live smoke |
+| 5.3 Returns management: workflow, reasons, restock, return cost in finance | Done | Backend Engineer + QA Engineer | Flow `requested → approved → received/restocked → exchanged/refunded` (+ `rejected`); restock requested at creation, applied at `receive` via `return_restock` StockMovement; finance exactly once via `recordReturn` + `Return.financeApplied`; `POST /finance/returns/:orderId` superseded but kept working; 7/7 tests; live smoke 10/10 incl. settled-reversal + exchange replacement order |
+| 5.4 AI Gateway: provider-agnostic, usage/cost tracking, workspace limits, data minimisation | Done (mock only) | Backend Engineer + QA Engineer | Providers `deterministic` (cost 0) + `mock_llm` (`[MOCK]`, fixed mock rate 20 in / 60 out centimes per 1,000 tokens); limits enforced before the call, `429 AI_LIMIT_EXCEEDED` + `limited` usage row; cost integer centimes; usage rows never store prompts; 8/8 tests. BLOCKER: real AI provider + budget cap still unapproved by Waha |
+| 5.5 First AI features: message suggestions, risk insights, summaries, explanations | Done | Backend Engineer + QA Engineer | `POST /ai/suggest-message, /ai/order-risk, /ai/summary, /ai/explain-performance`; every response carries `provider`/`mode`/`usage`; AI never executes financial/operational actions; suggest call mutates nothing (verified in live smoke) |
+| 5.6 Advanced analytics + read-only natural-language analytics | Done | Backend Engineer + QA Engineer | `GET /analytics/cohorts|cities|products|carriers` (real data; products carry no profit split) + `POST /analytics/natural-language` (read-only, `422` on unparseable/write requests); 7/7 tests; live smoke 7/7 |
+| 5.7 Frontend: Automation + Returns pages, AI panels with usage display | Done | Frontend Engineer + QA Engineer | Automation/Returns/Analytics pages + `OrderAiPanel`/`AnalyticsAiPanel`/`AiUsage` reconciled to the implemented backend contract (8 mismatches fixed — see API docs §17); i18n parity 1,091 keys EN/FR/AR, 0 missing; build ~14s, lint clean |
+| 5.8 Docs: automation reference, AI Gateway docs, AI limits + cost policy | Done | QA Engineer | New `docs/AUTOMATION_AND_AI.md` (automation reference, AI Gateway, limits + cost policy, deterministic/mock labelling, no-auto-execution rule, loop guards); API docs §9.2/§11/§12.1/§12.4 rewritten to the implemented API + §17 Phase 5 notes; `DATABASE_SCHEMA.md` §13/§16/§17/§22 + Appendix G; `GOAL.md` updated |
+| Phase 5 exit gate: automation + AI Gateway tests green, limits demonstrated | Partial | Architect | Gate — see verdict below. Full suite 243/243 (25 files), client build + lint clean, live smoke 35/35; AI cap → 429 + `limited` row demonstrated. PARTIAL because live AI/carrier/WhatsApp E2E is BLOCKED (no provider, no carrier, no WhatsApp credentials) — mock-only, NOT a pass |
 
 ## Phase 6 — Beta
 

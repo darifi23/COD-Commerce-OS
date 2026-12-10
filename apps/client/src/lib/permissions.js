@@ -74,3 +74,33 @@ export function canViewFinance(role) {
 export function canManageFinance(role) {
   return hasPermission(norm(role), PERMISSIONS.FINANCE_MANAGE)
 }
+
+/** Automation rules + runs — Manager+ (matrix AUTOMATION_MANAGE). */
+export function canManageAutomation(role) {
+  return hasPermission(norm(role), PERMISSIONS.AUTOMATION_MANAGE)
+}
+
+/** Automation tasks — Operator+ (API §12.1: tasks are Operator+). */
+export function canManageTasks(role) {
+  return isAtLeast(role, 'operator')
+}
+
+/** Returns — Manager+ (API §9.2). */
+export function canManageReturns(role) {
+  return isAtLeast(role, 'manager')
+}
+
+/** AI insights / ask / recommendations — Manager+ (API §12.4). */
+export function canUseAiInsights(role) {
+  return isAtLeast(role, 'manager')
+}
+
+/** AI message suggestions — Operator+ (API §12.4). */
+export function canSuggestAiMessages(role) {
+  return isAtLeast(role, 'operator')
+}
+
+/** AI usage — Owner/Admin only (API §12.4). */
+export function canViewAiUsage(role) {
+  return isAtLeast(role, 'admin')
+}

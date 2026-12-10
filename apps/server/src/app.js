@@ -30,6 +30,9 @@ import auditLogsRoutes from './routes/v1/auditLogs.js';
 import integrationsRoutes from './routes/v1/integrations.js';
 import shipmentsRoutes from './routes/v1/shipments.js';
 import jobsRoutes from './routes/v1/jobs.js';
+import automationRoutes from './routes/v1/automation.js';
+import returnsRoutes from './routes/v1/returns.js';
+import aiRoutes from './routes/v1/ai.js';
 import webhooksRoutes from './routes/v1/webhooks.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import mongoose from 'mongoose';
@@ -95,6 +98,9 @@ export function createApp() {
   app.use('/api/v1/integrations', integrationsRoutes);
   app.use('/api/v1/shipments', shipmentsRoutes);
   app.use('/api/v1/jobs', jobsRoutes);
+  app.use('/api/v1/automation', automationRoutes);
+  app.use('/api/v1/returns', returnsRoutes);
+  app.use('/api/v1/ai', aiRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

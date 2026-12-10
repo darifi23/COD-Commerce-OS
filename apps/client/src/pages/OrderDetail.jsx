@@ -35,6 +35,7 @@ import {
   Textarea,
 } from '../components/ui'
 import { apiErrorMessage, customerDisplayName, formatDateTime, formatMoney, orderItemLabel } from '../lib/utils'
+import { OrderAiPanel } from '../components/ai/OrderAiPanel'
 
 // Order detail (Phase 2) — docs/API_DOCUMENTATION.md §8.2.
 // Transition buttons offer only the documented next states (PRD §6.3);
@@ -458,6 +459,18 @@ export function OrderDetail() {
           </Table>
         )}
       </Card>
+
+      {/* AI panel (Phase 5, task 5.5): risk insight + message suggestion.
+          "Apply" only copies the draft into the note composer below — it
+          never sends anything itself. */}
+      <OrderAiPanel
+        order={order}
+        customerId={order.customerId || customer?.id || null}
+        onApplySuggestion={(text) => {
+          noteForm.setValue('text', text)
+          setNoteNotice(t('ai.appliedToComposer'))
+        }}
+      />
 
       {/* History timeline */}
       <Card>

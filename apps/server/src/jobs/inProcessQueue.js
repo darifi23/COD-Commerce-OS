@@ -86,7 +86,10 @@ export async function processJob(jobId) {
 export async function enqueue(name, payload = {}, opts = {}) {
   if (!getHandler(name)) {
     throw ApiError.badRequest(`Unknown job type: ${name}`, 'VALIDATION_ERROR', [
-      { field: 'name', message: 'Known job types: whatsapp.send, carrier.sync, integration.sync' },
+      {
+        field: 'name',
+        message: 'Known job types: whatsapp.send, carrier.sync, integration.sync, automation.run',
+      },
     ]);
   }
   const maxAttempts = opts.attempts ?? opts.maxAttempts ?? 3;

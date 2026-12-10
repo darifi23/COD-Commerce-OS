@@ -24,6 +24,8 @@ const Reconciliation = lazy(() => import('./pages/Reconciliation'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const Integrations = lazy(() => import('./pages/Integrations'))
 const Shipping = lazy(() => import('./pages/Shipping'))
+const Automation = lazy(() => import('./pages/Automation'))
+const Returns = lazy(() => import('./pages/Returns'))
 const Members = lazy(() => import('./pages/Members'))
 const Settings = lazy(() => import('./pages/Settings'))
 
@@ -124,6 +126,8 @@ export default function App() {
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/shipping" element={<Shipping />} />
+          <Route path="/automation" element={<Automation />} />
+          <Route path="/returns" element={<Returns />} />
           <Route path="/team" element={<Members />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

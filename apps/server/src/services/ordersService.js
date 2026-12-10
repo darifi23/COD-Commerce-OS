@@ -19,6 +19,8 @@ import Store from '../models/Store.js';
 import Workspace from '../models/Workspace.js';
 import { upsertByPhone, recomputeMetrics, splitName } from './customersService.js';
 import { adjustStock } from './productsService.js';
+import { triggerAutomation } from './automationService.js';
+import logger from '../utils/logger.js';
 import { writeAudit } from '../utils/audit.js';
 import { writeLedgerEntry } from '../utils/ledger.js';
 import { publicOrder, publicOrderEvent } from '../utils/serializers.js';
@@ -313,7 +315,7 @@ export async function createOrder(workspaceId, actor, data, opts = {}) {
     await Order.deleteOne({ _id: order._id });
     throw err;
   }
-  await writeOrderEvent(workspaceId, order, {
+  const createdEvent = await writeOrderEvent(workspaceId, order, {
     type: source === 'csv' ? 'imported' : 'created',
     toStatus: 'new',
     actor,
@@ -345,6 +347,16 @@ export async function createOrder(workspaceId, actor, data, opts = {}) {
     after: { orderNumber, totalMinor, status: 'new' },
     ...(opts.auditMeta || {}),
   });
+  // Phase 5: automation fires AFTER the order write — a failing rule
+  // must never block the order (triggerAutomation logs and continues).
+  try {
+    await triggerAutomation(workspaceId, 'order_created', order, {
+      eventId: String(createdEvent._id),
+      actor,
+    });
+  } catch (err) {
+    logger.error('Automation trigger failed (order_created)', { message: err.message });
+  }
   return { order, warnings };
 }
 
@@ -558,6 +570,19 @@ export async function transitionOrder(workspaceId, actor, role, orderId, to, not
     before: { status: from },
     after: { status: to },
   });
+  // Phase 5: automation fires AFTER the transition write — never blocks it.
+  try {
+    const eventId = String(event._id);
+    await triggerAutomation(workspaceId, 'order_status_changed', order, { eventId, actor });
+    if (to === 'delivered') {
+      await triggerAutomation(workspaceId, 'order_delivered', order, { eventId, actor });
+    }
+    if (to === 'no_answer') {
+      await triggerAutomation(workspaceId, 'order_no_answer', order, { eventId, actor });
+    }
+  } catch (err) {
+    logger.error('Automation trigger failed (order transition)', { message: err.message });
+  }
   return { order, event };
 }
 

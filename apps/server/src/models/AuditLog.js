@@ -68,6 +68,20 @@ const AUDIT_ACTIONS = [
   'shipment.created',
   'shipment.cancelled',
   'shipment.synced',
+  // Phase 5 actions (automation, returns, AI).
+  'automation.rule_created',
+  'automation.rule_updated',
+  'automation.rule_deleted',
+  'automation.rule_enabled',
+  'automation.rule_disabled',
+  'automation.task_updated',
+  'returns.requested',
+  'returns.approved',
+  'returns.rejected',
+  'returns.received',
+  'returns.refunded',
+  'returns.exchanged',
+  'ai.settings_changed',
 ];
 
 const auditLogSchema = new Schema(

@@ -167,6 +167,7 @@ off this document.
 | `settings.orderNumberPrefix` | String, maxlength 10 | default `'CMD'` | e.g. `CMD-000123`; per-workspace sequence (see §8) |
 | `settings.orderNumberNext` | Number (integer) | default `1` | Atomic counter — incremented with `findOneAndUpdate` `$inc`; the sequence, not the display, is the source of truth |
 | `settings.whatsappEnabled` | Boolean | default `false` | Derived from a connected WhatsApp integration; not settable directly without one |
+| `settings.ai` | subdocument `{ provider, enabled, monthlyLimitMinor, monthlyCallLimit }` | defaults (`deterministic`, `true`, `null`, `null`) | AI Gateway settings — see §22. `monthlyLimitMinor` is a cost cap in integer centimes; `null` = uncapped |
 
 **Indexes:** `{ slug: 1 }` unique; `{ ownerId: 1, createdAt: -1 }`;
 `{ status: 1, createdAt: -1 }`.
@@ -639,38 +640,46 @@ holds configuration only — no adapter is claimed to work until tested.
 
 ## 13. Returns
 
-A return / exchange request for a delivered (or in-transit) order. A return is
-a **process**, not just a status — it has its own lifecycle, stock handling,
-and money effects.
+A return / exchange request for a delivered order. A return is a
+**process**, not just a status — it has its own lifecycle, stock
+handling, and money effects. **Implemented Phase 5** — the Phase 0
+draft below is replaced by this section (the draft's `resolve`
+flow/dispositions, `returnNumber`, `shipmentId`, `type`,
+`refundAmountMinor` and `resellable` items were never implemented).
 
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
-| `orderId` | ObjectId → `Order` | required | |
-| `shipmentId` | ObjectId → `Shipment` | optional | The shipment being returned |
-| `returnNumber` | String | required | Unique per workspace (`RET-000123`) |
-| `type` | String, enum `['return','exchange']` | required, default `'return'` | Exchange creates a follow-up order linked via `exchangeOrderId` |
-| `status` | String, enum `['requested','approved','in_transit','received','refunded','exchanged','rejected','cancelled']` | required, default `'requested'` | |
-| `reason` | String, enum `['wrong_size','wrong_item','damaged','not_as_described','changed_mind','delivery_too_late','other']` | required | |
-| `reasonNote` | String, maxlength 1000 | default `''` | |
-| `items` | `[{ orderItemId, variantId, sku, name, quantity, resellable: Boolean }]` | required, non-empty | **Bounded** (≤ the order's line count). `resellable` decides whether stock is restored (§6.1) |
-| `returnShippingCostMinor` | Number (integer) | default `0` | Charged by the carrier; copies to `Orders.returnShippingCostMinor` on receipt |
-| `refundAmountMinor` | Number (integer) | default `0` | COD refunded to the customer (usually `0` in COD — the customer paid nothing upfront; the "refund" is the merchant *not* collecting, recorded for completeness) |
-| `currency` | String | default `'MAD'` | |
-| `exchangeOrderId` | ObjectId → `Order` | default `null` | New order created for an exchange |
-| `requestedBy` / `handledBy` | ObjectId → `User` | optional | |
-| `receivedAt` / `resolvedAt` | Date | default `null` | |
+| `orderId` | ObjectId → `Order` | required | One active Return per order (enforced in `returnsService`, not by a unique index) |
+| `reason` | String, enum `['damaged','wrong_item','size_fit','customer_refused','other']` | required | |
+| `status` | String, enum `['requested','approved','received','restocked','exchanged','refunded','rejected']` | required, default `'requested'` | Flow: `requested → approved → received/restocked → exchanged/refunded` (or `rejected`) |
+| `items` | `[{ variantId, productId, quantity }]` | required, non-empty | Bounded (≤ the order's not-yet-returned lines). `variantId` identifies the stock line; `quantity` is the returned qty |
+| `restock` | Boolean | default `true` | **Requested** at creation; applied at `receive` (approved + restock → `restocked`, stock restored via `StockMovement` reason `return_restock`; `restock=false` → `received`, no stock change) |
+| `returnShippingMinor` | Number (integer) | default `0` | Carrier-charged return shipping; costed once via `financeService.recordReturn` |
+| `notes` | String, maxlength 1000 | default `''` | Free text |
+| `financeApplied` | Boolean | default `false` | Set when `recordReturn` has run for this Return — prevents double finance application |
+| `replacementOrderId` | ObjectId → `Order` | default `null` | New order created by an exchange |
+| `requestedBy` | ObjectId → `User` | required | Who requested the return |
+| `history` | `[{ status, at, by?, note? }]` | default `[]` | Status transition trail |
+| `createdAt` / `updatedAt` | Date | required | `timestamps` |
 
-**Indexes:** `{ workspaceId: 1, returnNumber: 1 }` unique; `{ workspaceId: 1, orderId: 1 }`;
-`{ workspaceId: 1, status: 1, createdAt: -1 }`.
+**Indexes:** `{ workspaceId: 1, orderId: 1 }`; `{ workspaceId: 1, status: 1, createdAt: -1 }`.
 
-**Decisions / risks:** profit effect — a received return sets
-`Orders.status = 'returned'`, zeroes `deliveredCodMinor` for profit purposes
-(the order contributes `0` delivered revenue), adds `returnShippingCostMinor`
-as a cost, and restores stock only for `resellable: true` lines. The order's
-original money snapshots are **not** rewritten; the return is the record of
-what changed. Never double-count: `financeService` excludes `status: 'returned'`
-orders from delivered revenue entirely.
+**Decisions / risks:** profit effect — a refunded/exchanged return
+sets `Orders.status = 'returned'`, zeroes `deliveredCodMinor` for
+profit purposes (the order contributes `0` delivered revenue), adds
+`returnShippingMinor` as a cost once, and — if the order was settled —
+reverses the settlement with explicit ledger entries (the original
+payout record is never edited). Product/packaging/outbound costs stay
+counted once as sunk costs. The order's original money snapshots are
+**not** rewritten; the Return is the record of what changed. Never
+double-count: `Return.financeApplied` guards retries, and
+`recordReturn`'s ledger idempotency keys make a re-application a
+no-op. The Phase 3 `POST /finance/returns/:orderId` path shares
+`recordReturn`, so a return recorded either way applies finance
+exactly once (the Phase 3 path is superseded but kept working — see
+API §9.2). A return that is merely requested/approved/received leaves
+the order `delivered` — the status flip happens only at refund/exchange.
 
 ---
 
@@ -730,55 +739,94 @@ One message in a conversation. Separate collection — unbounded per conversatio
 
 ## 16. AutomationRules
 
-A deterministic rule: *when trigger + conditions → actions*. Form-driven in
-the MVP; no visual workflow editor.
+A deterministic rule: *when trigger + conditions → actions*.
+Form-driven in the MVP; no visual workflow editor. **Implemented
+Phase 5** — the Phase 0 draft below is replaced by this section (the
+draft's triggers `order_confirmed/order_shipped/order_cancelled/
+no_answer/customer_created/shipment_delivered` and actions
+`send_whatsapp_text/add_tag/change_status/notify_team` were never
+implemented; `retryPolicy`, `priority`, `lastRunAt`, `runCount`,
+`errorCount` and soft-delete were not implemented either).
 
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
 | `name` | String, trim, maxlength 120 | required | e.g. `Confirm high-value orders on WhatsApp` |
-| `trigger` | String, enum `['order_created','order_confirmed','order_shipped','order_delivered','order_returned','order_cancelled','no_answer','customer_created','shipment_delivered']` | required | Small deterministic set in MVP (extendable by schema change, not by free text) |
-| `conditions` | `[{ field, operator, value }]` | default `[]` | Bounded (max 10). `field` from an allow-list (`order.totalMinor`, `order.city`, `customer.metrics.returnRate`, …); `operator` from `['eq','neq','gt','gte','lt','lte','in','contains']`; `value` is Mixed but size-capped. Evaluated in `automationService` — never `eval` |
-| `actions` | `[{ type, config }]` | required, non-empty | Bounded (max 5). `type` enum: `['send_whatsapp_template','send_whatsapp_text','create_task','add_tag','change_status','notify_team']`. `config` is a bounded object per type (template name, tag, target status, …) |
-| `enabled` | Boolean | default `true` | |
-| `priority` | Number (integer) | default `0` | Execution order when several rules match |
-| `retryPolicy` | subdocument `{ maxAttempts, backoffMs }` | default `{ maxAttempts: 3, backoffMs: 60000 }` | |
-| `lastRunAt` | Date | default `null` | |
-| `runCount` / `errorCount` | Number (integer) | default `0` | Denormalised counters (updated by `AutomationRuns`) |
+| `trigger` | String, enum `['order_created','order_status_changed','order_delivered','order_no_answer','order_returned','order_high_value']` | required | `order_high_value` also fires when `order_created`/`order_status_changed` and `totalMinor >= 50000` (500 MAD) |
+| `templateKey` | String | optional, unique sparse per workspace | Set by the seed (`starter:*`) so re-seeding is idempotent; `null` for hand-made rules |
+| `conditions` | `[{ field, operator, value }]` | default `[]` | Bounded (max 20), AND semantics. `field` from the allow-list (`totalMinor, status, city, source, paymentStatus, shippingStatus, customerReturnRate, customerTotalOrders, customerDeliveredOrders, customerCancelledOrders, customerReturnedOrders, confirmationAttempts`); `operator` from `['eq','ne','gt','gte','lt','lte','contains','in','not_in']`; `value` is Mixed but size-capped. Evaluated in `automationService` — never `eval` |
+| `actions` | `[{ type, templateName?, templateLanguage?, params?, title?, note?, dueHours?, tag? }]` | required, non-empty | Bounded (max 10), **flat** objects (no nested `params`). `type` enum: `['send_whatsapp_template','create_task','send_internal_note','add_order_note','set_order_tag']`. Template params support `{{orderNumber}}`, `{{customerName}}`, `{{totalMinor}}`, `{{totalMAD}}`, `{{city}}`, `{{status}}`, `{{phone}}` |
+| `enabled` | Boolean | default `false` | Seeded starter templates are disabled; a rule must be enabled before it fires |
 | `createdBy` | ObjectId → `User` | required | |
-| `deletedAt` | Date | default `null` | |
 
-**Indexes:** `{ workspaceId: 1, trigger: 1, enabled: 1 }` (evaluation lookup);
-`{ workspaceId: 1, createdAt: -1 }`.
+**Indexes:** `{ workspaceId: 1, trigger: 1, enabled: 1 }` (evaluation
+lookup); `{ workspaceId: 1, createdAt: -1 }`;
+`{ workspaceId: 1, templateKey: 1 }` unique, sparse (seed idempotency).
 
-**Decisions / risks:** conditions/actions are **data, not code** — a rule can
-never execute arbitrary logic. `change_status` actions go through the same
-transition map as a human (§8.1); a rule cannot force an illegal transition.
-Rules never move money.
+**Decisions / risks:** conditions/actions are **data, not code** — a
+rule can never execute arbitrary logic. Actions never move money or
+change order status (`assign_member`/`change_status` do not exist as
+actions). Rules never block the order write — `triggerAutomation()`
+catches its own errors per rule. `send_whatsapp_template` skips
+(recorded in the run result) when integration/template/consent is
+missing instead of failing the run.
 
 ---
 
 ## 17. AutomationRuns
 
-One execution of one rule (success or failure). Separate from the rule so run
-history is unbounded and auditable.
+One execution of one rule (success or failure). Separate from the rule
+so run history is unbounded and auditable. **Implemented Phase 5** —
+the Phase 0 draft below is replaced by this section (the draft's
+`trigger`/`entityType`/`entityId` denormalisation and statuses
+`success/partial/failed/skipped` were never implemented; `attempt` /
+`durationMs` / `actionsExecuted` do not exist in this shape).
 
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
 | `ruleId` | ObjectId → `AutomationRule` | required | |
-| `trigger` | String (same enum as §16) | required | Denormalised (the rule may later change) |
-| `entityType` / `entityId` | String / ObjectId | required | What triggered it, e.g. `Order` + order ID |
-| `status` | String, enum `['success','partial','failed','skipped']` | required | `skipped` = conditions did not match (recorded, so "why didn't it fire?" is answerable) |
-| `actionsExecuted` | `[{ type, status, detail, error }]` | default `[]` | Bounded (≤ rule's action count). Per-action outcome |
-| `attempt` | Number (integer) | default `1` | Retry attempt number |
-| `error` | String, maxlength 2000 | default `null` | |
-| `durationMs` | Number (integer) | default `0` | |
-| `createdAt` | Date | required | `timestamps` with `updatedAt: false` |
+| `triggerEvent` | String (same enum as §16) | required | The trigger that fired |
+| `orderId` | ObjectId → `Order` | required | The order the event was about |
+| `eventId` | String | required | Stable event id (e.g. `order_created:<orderId>` or the order's event id) — dedupe key part |
+| `status` | String, enum `['queued','running','succeeded','failed','dead']` | required, default `'queued'` | `dead` = all 3 attempts exhausted |
+| `attempts` | Number (integer) | default `0` | Attempts so far; `maxAttempts` is 3 |
+| `maxAttempts` | Number (integer) | default `3` | |
+| `depth` | Number (integer) | default `0` | Causal-chain depth; loop guard stops at `depth > 3` |
+| `error` | String, maxlength 2000 | default `null` | Last error message |
+| `result` | subdocument `{ actions: [{ type, status, detail?, error? }] }` | default `{ actions: [] }` | Per-action outcome (bounded ≤ rule's action count) |
+| `idempotencyKey` | String | required | `ruleId:orderId:eventId` — one run per (rule, order, event) |
+| `createdAt` / `updatedAt` | Date | required | `timestamps` |
 
 **Indexes:** `{ workspaceId: 1, ruleId: 1, createdAt: -1 }`;
-`{ workspaceId: 1, entityId: 1, createdAt: -1 }`;
-`{ workspaceId: 1, status: 1, createdAt: -1 }`.
+`{ workspaceId: 1, orderId: 1, createdAt: -1 }`;
+`{ workspaceId: 1, status: 1, createdAt: -1 }`;
+`{ workspaceId: 1, idempotencyKey: 1 }` **unique** (dedupe guard).
+
+**Decisions / risks:** a duplicate-key rejection on the idempotency
+index is the dedupe guard working, not an error. Failed and dead runs
+are kept and listable (`GET /automation/runs?status=dead`) — failures
+are never silent. There is no manual retry endpoint in Phase 5.
+
+### 17.1 AutomationTasks
+
+A follow-up task created by a rule action (`create_task`) or by a user.
+Plain reminders — a task never changes order status or money.
+
+| Field | Type | Required / Default | Notes |
+|---|---|---|---|
+| `workspaceId` | ObjectId → `Workspace` | required | |
+| `orderId` | ObjectId → `Order` | optional | |
+| `ruleId` | ObjectId → `AutomationRule` | optional | Null for manual tasks |
+| `title` | String, trim, maxlength 200 | required | |
+| `note` | String, maxlength 2000 | default `''` | |
+| `status` | String, enum `['open','done']` | default `'open'` | |
+| `dueAt` | Date | optional | From `dueHours` (default 24) at creation |
+| `createdBy` | ObjectId → `User` | optional | |
+| `createdAt` / `updatedAt` | Date | required | `timestamps` |
+
+**Indexes:** `{ workspaceId: 1, status: 1, dueAt: 1 }`;
+`{ workspaceId: 1, orderId: 1 }`.
 
 ---
 
@@ -978,35 +1026,41 @@ flips to `connected`.
 
 ## 22. AIUsage
 
-One row per AI call (or per aggregated batch for high-volume features).
-The enforcement point for workspace AI limits and the cost record.
+One row per AI call (or per blocked/failed attempt). The enforcement
+point for workspace AI limits and the cost record. **Implemented
+Phase 5** — the Phase 0 draft below is replaced by this section (the
+draft's `userId`, `purpose` enum, `inputTokens/outputTokens`,
+`currency`, `latencyMs`, `success` flag and `metadata` were never
+implemented; the 90-day retention roll-up job is not built in Phase 5).
 
 | Field | Type | Required / Default | Notes |
 |---|---|---|---|
 | `workspaceId` | ObjectId → `Workspace` | required | |
-| `userId` | ObjectId → `User` | optional | Who triggered it (`null` for automation) |
-| `provider` | String, enum `['openai','anthropic','other','mock']` | required | `mock` is the test provider — it must never appear in production data (validated by env) |
-| `model` | String | required | e.g. `gpt-4o-mini` |
-| `purpose` | String, enum `['message_suggestion','order_risk','summary','profit_explanation','analytics','automation_recommendation','other']` | required | The allow-list from the AI Gateway (§5.5 companion doc) |
-| `inputTokens` / `outputTokens` | Number (integer) | default `0` | As reported by the provider |
-| `costMinor` | Number (integer) | default `0` | Cost in minor units (provider pricing × tokens, computed in integers) |
-| `currency` | String | default `'MAD'` | Cost is converted to MAD at the recorded rate if the provider bills in USD (rate + date stored in `metadata`) |
-| `latencyMs` | Number (integer) | default `0` | |
-| `success` | Boolean | default `true` | |
-| `errorCode` / `errorMessage` | String | default `null` | |
-| `metadata` | Mixed (bounded) | default `{}` | Model params, exchange rate used, prompt hash (never the full prompt — PII minimisation) |
+| `provider` | String, enum `['deterministic','mock_llm']` | required | Phase 5 providers only — no real LLM yet |
+| `model` | String | required | `deterministic-v1` / `mock-llm-v1` |
+| `feature` | String, enum `['suggest_message','order_risk','summary','explain_performance']` | required | Which AI feature made the call |
+| `tokensIn` / `tokensOut` | Number (integer) | default `0` | Deterministic estimate (~4 chars/token, min 1); mock rate applies to these |
+| `costMinor` | Number (integer) | default `0` | Cost in integer centimes (mock rate: 20 in / 60 out per 1,000 tokens, rounded up per side; deterministic = 0). Never stored as a float |
+| `status` | String, enum `['completed','failed','limited']` | default `'completed'` | `limited` = blocked by a cap before the provider was called (also recorded) |
+| `error` | String | default `null` | Error message for `failed`/`limited` rows |
 | `createdAt` | Date | required | `timestamps` with `updatedAt: false` |
 
 **Indexes:** `{ workspaceId: 1, createdAt: -1 }` (monthly usage query);
-`{ workspaceId: 1, purpose: 1, createdAt: -1 }`;
+`{ workspaceId: 1, feature: 1, createdAt: -1 }`;
 `{ workspaceId: 1, provider: 1, createdAt: -1 }`.
 
 **Decisions / risks:** usage is checked **before** the call
-(`Σ costMinor` this month + estimated cost ≤ limit, else `AI_LIMIT_EXCEEDED`).
-A row is written even on failure (with `success: false`, `costMinor: 0` unless
-the provider charged). Retention: raw rows kept 90 days, then rolled up to a
-monthly aggregate per workspace/purpose (a Phase 5 job) — the table is
-high-volume by design and must not grow unboundedly.
+(`Σ costMinor` this month + estimated cost ≤ `monthlyLimitMinor`, and
+calls ≤ `monthlyCallLimit`, else `429 AI_LIMIT_EXCEEDED`). A row is
+written even on a blocked call (status `limited`, `costMinor: 0`).
+Prompts are never stored (data minimisation). The month is the
+calendar month (UTC).
+
+**AI settings** live on `Workspace.settings.ai` (bounded subdocument):
+`provider` (enum `['deterministic','mock_llm']`, default
+`'deterministic'`), `enabled` (Boolean, default `true`),
+`monthlyLimitMinor` (Number, default `null` = no cap),
+`monthlyCallLimit` (Number, default `null` = no cap).
 
 ---
 
@@ -1245,9 +1299,9 @@ normative; these are recorded deviations, not silent edits.
   exactly once as sunk costs (fixture: product cost 27,000 includes
   returned #1003; net profit 6,300). This overrides the API docs §10.6
   note that returned orders appear only in `returnShippingCost`, and
-  the §13 note that product cost counts only for
-  `damaged`/`lost`/`unrecoverable` dispositions (Phase 3 has no
-  dispositions — the full Returns module is Phase 5).
+  the Phase 0 §13 draft that product cost counts only for
+  `damaged`/`lost`/`unrecoverable` dispositions — Phase 5 implemented
+  no dispositions at all (see §13 and Appendix G).
 - **Ad-allocation remainder goes to the LARGEST order** (§18.1). Ties:
   earliest `createdAt`, then smallest `_id`. This differs from
   SYSTEM_ARCHITECTURE §7.2 (remainder to the earliest order). The
@@ -1283,7 +1337,7 @@ normative; these are recorded deviations, not silent edits.
   (§13). `POST /finance/returns/:orderId` sets the order `returned`
   and zeroes `deliveredCodMinor`/`settledMinor` (with reversal ledger
   entries preserving history), and does NOT restore stock — stock
-  restoration and dispositions belong to the Phase 5 Returns module,
+  restoration belongs to the Phase 5 Returns module (at `receive`),
   which supersedes this endpoint. The bare order transition to
   `returned` stays rejected.
 - **Expense `category`/`type` dual spelling** (§18). The API accepts
@@ -1373,3 +1427,58 @@ What Phase 4 actually built, where it differs from the draft above.
   carrier needs none.
 - **Shipment `orderNumber` / `carrierName` are NOT stored fields** — the
   public serializer joins them from Order/Carrier at read time.
+
+---
+
+## Appendix G — Phase 5 notes and deviations (2026-12-10)
+
+Implemented Phase 5 modules and where they differ from the Phase 0
+draft (the sections above are already reconciled; this appendix is the
+change log).
+
+- **New models:** `AutomationRule` (§16, with `templateKey`),
+  `AutomationRun` (§17, with `idempotencyKey`/`depth`/`result`),
+  `AutomationTask` (§17.1), `Return` (§13), `AIUsage` (§22).
+  `Workspace.settings.ai` added (§2).
+- **Automation (§16–§17.1):** triggers/actions are the implemented
+  sets only (no `order_confirmed`/`order_shipped`,
+  no `assign_member`/`change_status` actions); actions are flat
+  objects; rules default `enabled: false`; loop guard depth 3;
+  idempotency `ruleId:orderId:eventId`; 3 attempts then `dead`.
+- **Returns (§13):** no `resolve`/disposition; restock at `receive`;
+  finance applied exactly once via `recordReturn` +
+  `financeApplied`; Phase 3 `POST /finance/returns/:orderId`
+  superseded but kept working, sharing the same finance path.
+- **AI Gateway (§22):** providers `deterministic`/`mock_llm` only;
+  cost integer centimes; limits enforced before the call; `limited`
+  rows recorded; prompts never stored; no retention roll-up job yet.
+- **Analytics (§11 in API doc):** cohorts/cities/products/carriers
+  are pure aggregations (no new model); NL analytics is a parser, not
+  an LLM (no new model).
+- **QA root-cause fix — index build + test harness (2026-12-10):**
+  Mongoose builds each model's indexes exactly once via `Model.init()`
+  after connect. The test helper `clearDb()` used `dropDatabase()`,
+  which destroys the collection **and its indexes** while `$init`
+  stays cached/resolved, so no test after the first `clearDb` ran with
+  any unique index — the duplicate-Expense `11000` QA test
+  (`qa-phase4-reconciliation.test.js:151`) failed (242/243 baseline,
+  12/13 standalone). Fix: `clearDb()` now deletes documents
+  (`deleteMany`) instead of dropping the database, and `startTestDb()`
+  awaits every model's `$init`. A second latent bug surfaced: `User`
+  (`email`) and `Workspace` (`slug`) declared `unique: true` on the
+  field **and** a named unique index on the same keys, so the
+  automatic index build rejected with "Index already exists with a
+  different name: `email_1`" (previously swallowed by Mongoose's
+  `.catch(() => {})`), silently dropping that model's remaining
+  indexes; the redundant field-level flags were removed, keeping the
+  named indexes. The same await was added to production boot
+  (`src/config/db.js`, warn-and-continue on failure) so early
+  requests cannot land before unique indexes exist. The test itself
+  was not changed. Full suite after the fix: **243/243 (25 files)**.
+- **Carried deviations (unchanged in Phase 5):** OrderItems-embedded
+  deviation from Phase 3 (order line items are embedded subdocuments,
+  not a separate `OrderItem` collection); no `Carrier` model yet
+  (`carrierName` string); no live Redis in the suite (BullMQ uses the
+  in-process fallback); webhooks are accepted unverified when no
+  secret is configured (dev-only fallback — production must set
+  secrets); `format:check` fails on 14 pre-existing Phase 2–3 files.

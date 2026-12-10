@@ -21,6 +21,22 @@ const financeSettingsSchema = new Schema(
   { _id: false },
 );
 
+const aiSettingsSchema = new Schema(
+  {
+    // Phase 5 §5.4 — AI Gateway config. Provider is deterministic
+    // (rule-based, no external call, cost 0) by DEFAULT; mock_llm returns
+    // canned template responses labelled [MOCK]. No real LLM provider is
+    // configured in this phase. monthlyLimitMinor / monthlyCallLimit are
+    // null = no cap; when set, the gateway enforces them BEFORE calling
+    // the provider and answers 429 AI_LIMIT_EXCEEDED.
+    provider: { type: String, enum: ['deterministic', 'mock_llm'], default: 'deterministic' },
+    enabled: { type: Boolean, default: true },
+    monthlyLimitMinor: { type: Number, default: null, min: 0 },
+    monthlyCallLimit: { type: Number, default: null, min: 0 },
+  },
+  { _id: false },
+);
+
 const settingsSchema = new Schema(
   {
     adsAllocation: {
@@ -29,6 +45,7 @@ const settingsSchema = new Schema(
       default: 'per_delivered_order',
     },
     finance: { type: financeSettingsSchema, default: () => ({}) },
+    ai: { type: aiSettingsSchema, default: () => ({}) },
     showCostsToOperators: { type: Boolean, default: false },
     codConfirmationRequired: { type: Boolean, default: true },
     lowStockThreshold: { type: Number, default: 5, min: 0 },
@@ -42,7 +59,7 @@ const settingsSchema = new Schema(
 const workspaceSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
-    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    slug: { type: String, required: true, lowercase: true, trim: true },
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     status: {
       type: String,
@@ -60,6 +77,10 @@ const workspaceSchema = new Schema(
   { timestamps: true },
 );
 
+// No `unique: true` on the slug field: the named unique index below
+// (workspaces_slug_unique) is the only slug index — declaring both
+// made Mongoose build the same keys twice and reject the index build
+// (see User.js).
 workspaceSchema.index({ slug: 1 }, { unique: true, name: 'workspaces_slug_unique' });
 workspaceSchema.index({ ownerId: 1, createdAt: -1 }, { name: 'workspaces_owner_created' });
 workspaceSchema.index({ status: 1, createdAt: -1 }, { name: 'workspaces_status_created' });

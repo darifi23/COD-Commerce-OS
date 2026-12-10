@@ -580,30 +580,46 @@ Base: `/api/v1/shipments`, `/api/v1/carriers`.
 
 ### 9.2 Returns
 
-**Phase 3 status: the full Returns module below is NOT implemented.**
-The Phase 3 recording endpoint is `POST /finance/returns/:orderId`
-(§10.3) — it sets the order `returned`, zeroes collected revenue and
-costs return shipping exactly once, reversing any settlement. The full
-Return records, restock handling and exchanges below are Phase 5.
+**Phase 5 — implemented.** Base: `/api/v1/returns`. Roles: Manager+
+(`RETURNS_MANAGE` / `RETURNS_READ`). Full return/exchange workflow;
+this module **supersedes** the Phase 3 finance-only endpoint `POST
+/finance/returns/:orderId` (§10.3, kept working for backwards
+compatibility). Both share `financeService.recordReturn`, so the finance
+effect is applied exactly once per order however the return was
+recorded. There is **no `resolve` endpoint and no
+disposition/resolution concept** — the draft §9.2 `resolve` flow was
+never implemented.
 
-Base: `/api/v1/returns`.
+Flow: `requested → approved → received / restocked → exchanged /
+refunded` (or `requested`/`approved` → `rejected`). Restock is
+requested at creation (`restock`, default `true`) and applied at
+**receive** — only when approved and `restock=true` — via
+`StockMovement` reason `return_restock`. Refund/exchange apply the
+finance effect exactly once (`Return.financeApplied` + ledger
+idempotency keys); the order becomes `returned` only then. The order
+stays `delivered` while the return is requested/approved/received.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/returns` | Manager+ | `?page&limit&status&reason&disposition&startDate&endDate` | `{ returns: [...] }` | |
-| POST | `/returns` | Manager+ | `{ orderId, reason, items: [{ variantId, qty }], note? }` | `{ return: {...} }` (`201`) | Order must be `delivered`, `in_transit`, or `delivery_problem`; otherwise `409`. |
-| GET | `/returns/:id` | Manager+ | — | `{ return: {...}, order }` | |
-| POST | `/returns/:id/resolve` | Manager+ | `{ disposition, returnShippingCost?, resolution?, note? }` | `{ return: {...}, order }` | `disposition` ∈ `resellable, damaged, lost, unrecoverable`. Resolving sets the order to `returned`, restores stock only if `resellable`, and creates return-cost ledger entries (PRD §9.4). |
-| POST | `/returns/:id/exchange` | Manager+ | `{ items: [{ variantId, qty }], ...order fields }` | `{ return: {...}, newOrder }` (`201`) | Creates the replacement order linked by `exchangeOfOrderId`. |
+| GET | `/returns` | Manager+ | `?page&limit&status&reason&orderId` | `{ returns: [...] }` | `status` ∈ `requested, approved, received, restocked, exchanged, refunded, rejected`. |
+| POST | `/returns` | Manager+ | `{ orderId, reason, items?: [{ variantId, productId?, quantity }], restock?, returnShippingMinor?, notes? }` | `{ return: {...} }` (`201`) | Order must be `delivered` — or already `returned` with no active Return; otherwise `422`. One active Return per order (`409` on a second). Items default to every not-yet-returned line. `reason` ∈ `damaged, wrong_item, size_fit, customer_refused, other`. |
+| GET | `/returns/:id` | Manager+ | — | `{ return: {...} }` | Includes `history`, `financeApplied`, `replacementOrderId`. |
+| POST | `/returns/:id/approve` | Manager+ | — | `{ return: {...} }` | `requested` → `approved`. |
+| POST | `/returns/:id/reject` | Manager+ | `{ notes? }` | `{ return: {...} }` | `requested`/`approved` → `rejected`. Terminal. |
+| POST | `/returns/:id/receive` | Manager+ | `{ notes? }` | `{ return: {...} }` | `approved` → `restocked` (restock=true) or `received` (restock=false). Restores variant stock. |
+| POST | `/returns/:id/refund` | Manager+ | — | `{ return: {...} }` | `received`/`restocked` → `refunded`. Applies the finance effect exactly once; order → `returned`. A second call is `422`. |
+| POST | `/returns/:id/exchange` | Manager+ | — | `{ return: {...}, replacementOrder }` | `received`/`restocked` → `exchanged`. Same finance effect as a refund, then creates the replacement order from the return items (no body). |
 
 **Return resource shape:**
 
 ```json
-{ "id": "ret_01…", "orderId": "ord_01…", "orderNumber": "CCO-000123",
-  "reason": "refused_at_door", "status": "received",
-  "disposition": "resellable", "returnShippingCost": 1500,
-  "resolution": "refunded_to_stock", "currency": "MAD",
-  "createdAt": "2026-12-09T15:00:00.000Z" }
+{ "id": "ret_01…", "workspaceId": "ws_01…", "orderId": "ord_01…",
+  "reason": "damaged", "status": "restocked",
+  "items": [{ "variantId": "var_01…", "productId": "prd_01…", "quantity": 1 }],
+  "restock": true, "returnShippingMinor": 1500, "notes": "",
+  "financeApplied": false, "replacementOrderId": null,
+  "history": [{ "status": "requested", "at": "2026-12-10T10:00:00.000Z" }],
+  "createdAt": "2026-12-10T10:00:00.000Z" }
 ```
 
 ---
@@ -681,7 +697,7 @@ revenue/settlement entries positive (DATABASE_SCHEMA §18.1).
 | POST | `/finance/carrier-payouts/import` | **Owner, Admin** | Multipart `file` (CSV: payout reference, order number/tracking, amount) + `?carrierName&payoutDate` | `{ payouts, exceptions, matched, unmatched }` (`202`) | **Fallback reconciliation path** when a carrier has no API: a payout is imported from a file and matched the same way (PRD §15.1). Unmatched lines become exceptions. Lines for non-delivered orders or amounts above the outstanding balance are rejected per line, not silently settled. |
 | PATCH | `/finance/carrier-payouts/:id` | Owner, Admin | `{ status: "received" \| "confirmed" \| "disputed", note? }` | `{ payout }` | `confirmed` is stored as `received`. Disputing a payout reverses the settlement (orders back to `collected`, reversal ledger entries); the payout record itself is never edited. |
 | GET | `/finance/reconciliation/exceptions` | FINANCE_READ | `?page&limit` | `{ exceptions: [{ type, orderId, orderNumber, expected, settled, reason }] }` | Types: `unmatched_payout_line`, `short_paid`, `over_paid`, `overdue_unsettled`. Never auto-written off. |
-| POST | `/finance/returns/:orderId` | FINANCE_MANAGE | `{ returnShippingCostMinor?, note? }` | `{ order }` | **Phase 3 return recording** (the full Returns module is Phase 5, §9.2; the bare order transition to `returned` is rejected). Sets the order `returned`, zeroes collected revenue, costs return shipping exactly once, and — if the order was already settled — reverses the settlement with explicit ledger entries; the original payout record is never edited. Already-returned orders are rejected. Superseded in Phase 5. |
+| POST | `/finance/returns/:orderId` | FINANCE_MANAGE | `{ returnShippingCostMinor?, note? }` | `{ order }` | **Phase 3 return recording** (the full Returns module is Phase 5, §9.2; the bare order transition to `returned` is rejected). Sets the order `returned`, zeroes collected revenue, costs return shipping exactly once, and — if the order was already settled — reverses the settlement with explicit ledger entries; the original payout record is never edited. Already-returned orders are rejected. **Superseded in Phase 5 by `/api/v1/returns` (§9.2)** — kept working for backwards compatibility; both share `recordReturn`, so the finance effect is applied exactly once. |
 
 ### 10.4 Profit report
 
@@ -795,6 +811,11 @@ the Phase 3 note in §10.
 | GET | `/analytics/revenue` | FINANCE_READ | Same + `basis=realised\|expected\|delivered` | `{ period, groupBy, basis, series: [{ date, deliveredRevenue, settledRevenue, expectedRevenue, netProfit }], totals, reportNetProfit }` | `basis` is accepted and echoed; the series always carries both settled and expected revenue plus delivered-basis net profit. Series `netProfit` sums per-order net profit in the bucket — workspace-level fee/other expenses not attributable to one order are excluded from the series (they are included in the aggregate profit report's `reportNetProfit`, which is authoritative). |
 | GET | `/analytics/delivery-performance` | FINANCE_READ | `?startDate&endDate` | `{ period, avgDaysToDeliver, deliveredOrders, totalOrders, deliveryRate, returnRate, byCity: [...], byCarrier: [...] }` | `avgDaysToDeliver` = mean `deliveredAt − createdAt` in days (1 decimal, `null` when nothing delivered). Per-dimension rows carry `totalOrders`, `deliveryRate`, `avgDaysToDeliver`, `returnRate`, `deliveredRevenue`, `grossProfit`, `netProfit`. Carrier `name` is the payout's `carrierName` when one exists. |
 | GET | `/analytics/customers` | FINANCE_READ | `?startDate&endDate` | `{ period, totalCustomers, repeatCustomers, repeatRate, topCustomers: [{ customerId, name, phone, city, totalOrders, deliveredOrders, deliveredRevenue, returnRate, firstOrderAt, lastOrderAt }] }` | Repeat = ≥ 2 orders in the period. Top 10 by delivered revenue. |
+| GET | `/analytics/cohorts` | FINANCE_READ | `?startDate&endDate` | `{ period, currency, cohorts: [{ cohortMonth, customers, orders, deliveredOrders, returnedOrders, deliveredRevenueMinor, returnRate }] }` | **Phase 5 (§5.6).** Cohort month = month of the customer's first order ever. |
+| GET | `/analytics/cities` | FINANCE_READ | `?startDate&endDate` | `{ period, currency, cities: [{ city, orders, deliveredOrders, returnedOrders, cancelledOrders, deliveredRevenueMinor, grossProfitMinor, netProfitMinor, returnRate }] }` | **Phase 5 (§5.6).** |
+| GET | `/analytics/products` | FINANCE_READ | `?startDate&endDate` | `{ period, currency, products: [{ productId, name, orders, quantity, deliveredOrders, returnedOrders, deliveredRevenueMinor, deliveredQuantity }] }` | **Phase 5 (§5.6).** No profit split per product (shared costs are not split across lines) — deliberately no `netProfit`. |
+| GET | `/analytics/carriers` | FINANCE_READ | `?startDate&endDate` | `{ period, currency, carriers: [{ carrierId, name, orders, deliveredOrders, returnedOrders, deliveredRevenueMinor, settledMinor, outstandingMinor, grossProfitMinor, netProfitMinor, returnRate }] }` | **Phase 5 (§5.6).** `name` is the payout's `carrierName` when one exists; unassigned orders group under `carrierId: null`. Distinct from `GET /carriers` (§9.1), which lists carrier configs. |
+| POST | `/analytics/natural-language` | FINANCE_READ | `{ query }` | `{ query, understood: { intent, range, city?, status? }, answer, data }` | **Phase 5 (§5.6). Read-only.** Deterministic parser over real aggregates (not an LLM). Unparseable → `422 NL_QUERY_UNPARSEABLE`; any write/action request → `422 NL_QUERY_READ_ONLY`. |
 | GET | `/carriers` | FINANCE_READ | — | `{ carriers: [{ id, name, carrierId, carrierName, source, orderCount, payoutCount }] }` | **Phase 3 shape — there is no Carrier model.** Carriers are the distinct carriers actually seen in this workspace's payouts and orders. A carrier known only by name has `carrierId: null` and `id: "name:<carrierName>"`; a carrier known only by an order `carrierId` has `name: null`. Never send `id` back as a payout `carrierId` — send `carrierId` only when it is set, and always send `carrierName`. Empty list (not an error) when none exist. |
 
 ---
@@ -803,19 +824,33 @@ the Phase 3 note in §10.
 
 ### 12.1 Automation rules and runs
 
-Base: `/api/v1/automation`.
+**Phase 5 — implemented.** Base: `/api/v1/automation`. Rules are
+deterministic only: trigger + conditions (AND) + actions. **No action
+changes order status or money** — `assign_member` and `change_status`
+from the draft §12.1 were never implemented and are not offered.
+Actions are flat objects (`{ type, templateName, templateLanguage,
+params: [strings], title, note, dueHours, tag }`), not a nested
+`params` object. Loop guard: depth > 3 stops the chain. Idempotency:
+one run per rule + order + trigger event
+(`ruleId:orderId:eventId`, unique index). Retries: `automation.run`
+job, 3 attempts, then `dead`. See `docs/AUTOMATION_AND_AI.md` §1.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
 | GET | `/automation/rules` | Manager+ | `?page&limit&enabled&trigger` | `{ rules: [...] }` | |
-| POST | `/automation/rules` | Manager+ | `{ name, trigger, conditions: [{ field, operator, value }], actions: [{ type, params }], enabled? }` | `{ rule }` (`201`) | `trigger` ∈ `order_created, order_confirmed, order_shipped, order_delivered, order_returned, order_no_answer, payout_received`. `actions[].type` ∈ `send_whatsapp_template, create_task, assign_member, add_tag, change_status`. `change_status` is validated against the transition table. No visual editor in MVP (PRD §12.1). |
+| POST | `/automation/rules` | Manager+ | `{ name, trigger, conditions: [{ field, operator, value }], actions: [{ type, templateName?, templateLanguage?, params?, title?, note?, dueHours?, tag? }], enabled? }` | `{ rule }` (`201`) | `trigger` ∈ `order_created, order_status_changed, order_delivered, order_no_answer, order_returned, order_high_value`. `order_high_value` also fires when `order_created`/`order_status_changed` and `totalMinor >= 50000` (500 MAD). Condition fields: `totalMinor, status, city, source, paymentStatus, shippingStatus, customerReturnRate, customerTotalOrders, customerDeliveredOrders, customerCancelledOrders, customerReturnedOrders, confirmationAttempts`. Operators: `eq, ne, gt, gte, lt, lte, contains, in, not_in`. `actions[].type` ∈ `send_whatsapp_template, create_task, send_internal_note, add_order_note, set_order_tag`. |
+| POST | `/automation/rules/templates/seed` | Manager+ | — | `{ created: [rules], skipped: [{ templateKey, ruleId }], seeded }` (`201`) | Idempotent on `templateKey`; 3 starter templates, all disabled by default. See `AUTOMATION_AND_AI.md` §1.5. |
 | GET | `/automation/rules/:id` | Manager+ | — | `{ rule }` | |
-| PATCH | `/automation/rules/:id` | Manager+ | `{ name?, conditions?, actions?, enabled? }` | `{ rule }` | |
+| PATCH | `/automation/rules/:id` | Manager+ | `{ name?, trigger?, conditions?, actions?, enabled? }` | `{ rule }` | |
 | DELETE | `/automation/rules/:id` | Manager+ | — | `{ "deleted": true }` | Runs are kept for audit. |
-| GET | `/automation/runs` | Manager+ | `?page&limit&ruleId&status&orderId` | `{ runs: [...] }` | `run`: `{ id, ruleId, orderId, actions: [{ type, status, error? }], status, retryCount, createdAt }`. |
-| GET | `/automation/tasks` | Operator+ | `?page&limit&status&assigneeId` | `{ tasks: [...] }` | Follow-up tasks created by rules (or manually). |
-| POST | `/automation/tasks` | Operator+ | `{ orderId?, title, assigneeId?, dueAt? }` | `{ task }` (`201`) | |
-| PATCH | `/automation/tasks/:id` | Operator+ | `{ status: "open"\|"done"\|"cancelled", assigneeId? }` | `{ task }` | |
+| POST | `/automation/rules/:id/enable` | Manager+ | — | `{ rule }` | |
+| POST | `/automation/rules/:id/disable` | Manager+ | — | `{ rule }` | |
+| GET | `/automation/runs` | Manager+ | `?page&limit&ruleId&status&orderId` | `{ runs: [...] }` | `run`: `{ id, ruleId, triggerEvent, orderId, eventId, status, attempts, maxAttempts, depth, error, result: { actions: [{ type, status, ... }] }, idempotencyKey, createdAt }`. `status` ∈ `queued, running, succeeded, failed, dead`. |
+| GET | `/automation/runs/:id` | Manager+ | — | `{ run }` | |
+| GET | `/automation/tasks` | Operator+ | `?page&limit&status&orderId&ruleId` | `{ tasks: [...] }` | Follow-up tasks created by rules (or manually). `status` ∈ `open, done`. |
+| POST | `/automation/tasks` | Operator+ | `{ orderId?, ruleId?, title, note?, dueAt?, dueHours? }` | `{ task }` (`201`) | |
+| GET | `/automation/tasks/:id` | Operator+ | — | `{ task }` | |
+| PATCH | `/automation/tasks/:id` | Operator+ | `{ status: "open"\|"done", title?, note?, dueAt? }` | `{ task }` | |
 
 ### 12.2 Integrations
 
@@ -919,17 +954,32 @@ the provider's signature, verified before any processing. Rate-limited
 
 ### 12.4 AI Gateway
 
-Base: `/api/v1/ai`. All calls go through the gateway; no business code
-calls an LLM provider directly (PRD §12.4). Every response carries
-`mode` (`deterministic` | `llm`) and `provider`.
+**Phase 5 — implemented.** Base: `/api/v1/ai`. All calls go through
+the gateway (`services/ai/gateway.js`); no business code calls an LLM
+provider directly. Every response carries `mode` (`deterministic` |
+`mock`) and `provider` (`deterministic` | `mock_llm`). **Providers in
+this phase are `deterministic` (rule-based, cost 0) and `mock_llm`
+(canned `[MOCK]` templates, fixed mock rates) only — no real LLM is
+configured.** Limits are enforced *before* the provider is called;
+exceeding one is `429 AI_LIMIT_EXCEEDED` (and a `limited` usage row is
+recorded) — the limit blocks, it does not fall back to deterministic.
+AI output never executes a financial or operational action. Cost is
+integer centimes. See `docs/AUTOMATION_AND_AI.md` §3/§5. There is no
+`GET /ai/insights`, no `POST /ai/ask`, and no `GET /ai/recommendations`
+— those draft §12.4 names were never implemented.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| POST | `/ai/ask` | Manager+ | `{ question }` | `{ answer, mode, provider, sources, confidence? }` | Answered from real aggregates only. With no data → `{ answer: "Insufficient data…", mode: "deterministic", hasData: false }`. Never invents. |
-| GET | `/ai/insights` | Manager+ | `?startDate&endDate` | `{ insights: [{ type, title, body, severity, supportingData, mode, provider }] }` | Deterministic insights first (e.g. return-rate outliers by city); LLM prose is an optional labelled layer. |
-| GET | `/ai/recommendations` | Manager+ | — | `{ recommendations: [{ recommendation, reasoning, expectedImpact, confidence, mode, provider }], hasData }` | Automation recommendations, ranked; none are applied automatically. |
-| POST | `/ai/message-suggestion` | Operator+ | `{ customerId, orderId?, intent }` (`intent` ∈ `confirm_order, delivery_follow_up, return_follow_up, win_back`) | `{ suggestion, mode, provider }` | A draft for the agent to edit/send; sending still requires the WhatsApp send endpoint + consent check. AI never sends a message itself. |
-| GET | `/ai/usage` | Owner, Admin | `?startDate&endDate` | `{ usage: [{ task, provider, model, tokensIn, tokensOut, costEstimate }], totalCostEstimate, limit, remaining }` | Workspace-level usage + cost; limit reached → deterministic fallback, not an error. |
+| GET | `/ai/settings` | Manager+ (read) | — | `{ settings: { provider, enabled, monthlyLimitMinor, monthlyCallLimit } }` | Limits in centimes / calls; `null` = no cap. |
+| PATCH | `/ai/settings` | Owner, Admin, Manager | `{ provider?, enabled?, monthlyLimitMinor?, monthlyCallLimit? }` | `{ settings }` | `provider` ∈ `deterministic, mock_llm`. Audited. |
+| GET | `/ai/usage` | Owner, Admin | `?page&limit&feature&provider&status` | `{ usage: [{ id, provider, model, feature, tokensIn, tokensOut, costMinor, status, createdAt }], month: { month, calls, costMinor } }` | `status` ∈ `completed, failed, limited`. `costMinor` is integer centimes. |
+| POST | `/ai/suggest-message` | Manager+ (AI_READ) | `{ orderId, tone? }` | `{ message, tone, orderId, orderNumber, provider, mode, model, usage, feature }` | A **draft** for the agent to edit/send; `tone` ∈ `friendly, formal, brief`. Sending still requires the WhatsApp send endpoint + consent check. AI never sends a message itself. |
+| POST | `/ai/order-risk` | Manager+ (AI_READ) | `{ orderId }` | `{ orderId, orderNumber, riskScore, level, reasons, provider, mode, model, usage, feature }` | Rule-based 0–100 score from real customer/order history; mock returns a canned 50/medium. |
+| POST | `/ai/summary` | Manager+ (AI_READ) | `{ startDate?, endDate? }` | `{ period, summary, data, provider, mode, model, usage, feature }` | Operational summary from real aggregates for the period. |
+| POST | `/ai/explain-performance` | Manager+ (AI_READ) | `{ startDate?, endDate? }` | `{ period, explanation, data, provider, mode, model, usage, feature }` | Performance explanation from real aggregates for the period. |
+
+Natural-language analytics is **not** an AI endpoint: it is `POST
+/analytics/natural-language` (§11).
 
 ### 12.5 Subscriptions and billing
 
@@ -1191,3 +1241,78 @@ mongodb-memory-server.
   configured anywhere, webhooks are accepted unverified (dev only).
   Production MUST configure `WHATSAPP_APP_SECRET` /
   `CARRIER_WEBHOOK_SECRET`.
+
+---
+
+## 17. Phase 5 implementation notes (2026-12-10)
+
+What Phase 5 actually built, where it differs from the Phase 0 draft above.
+
+- **Automation (§12.1):** implemented triggers are `order_created,
+  order_status_changed, order_delivered, order_no_answer,
+  order_returned, order_high_value` (the draft's `order_confirmed,
+  order_shipped, payout_received` do not exist). Implemented actions
+  are `send_whatsapp_template, create_task, send_internal_note,
+  add_order_note, set_order_tag` (the draft's `assign_member,
+  change_status, add_tag` do not exist — nothing here changes order
+  status or money). Actions are flat objects, not `{ type, params }`.
+  Runs carry `result: { actions: [...] }`, `attempts`/`maxAttempts`,
+  `depth`, `eventId`, `idempotencyKey`; statuses are
+  `queued/running/succeeded/failed/dead` (not `completed/success`).
+  New: `POST /automation/rules/templates/seed` (idempotent, disabled
+  by default), `POST /rules/:id/enable|disable`,
+  `GET /automation/runs/:id`, `GET /automation/tasks/:id`.
+- **Returns (§9.2):** implemented flow is `requested → approved →
+  received/restocked → exchanged/refunded` (or rejected). There is no
+  `resolve` endpoint, no disposition/resolution, no `returnNumber`,
+  no `shipmentId`, no `exchangeOrderId` (it is `replacementOrderId`),
+  no `currency`/`refundAmountMinor` on the Return. Only `delivered`
+  orders (or already-`returned` with no active Return) can be
+  returned — `in_transit`/`delivery_problem` are rejected with `422`,
+  not `409`. Restock happens at `receive`, not at resolve.
+  `POST /finance/returns/:orderId` is superseded but kept working;
+  both share `recordReturn`.
+- **AI Gateway (§12.4):** implemented endpoints are `POST
+  /ai/suggest-message`, `POST /ai/order-risk`, `POST /ai/summary`,
+  `POST /ai/explain-performance`, `GET/PATCH /ai/settings`, `GET
+  /ai/usage`. There is no `GET /ai/insights`, `POST /ai/ask`, or `GET
+  /ai/recommendations`. Providers are `deterministic` and `mock_llm`
+  only. A limit breach is `429 AI_LIMIT_EXCEEDED` (the draft's
+  "deterministic fallback on limit" was never implemented). Cost is
+  integer centimes (`costMinor`); the draft's `totalCostEstimate` /
+  `limit` / `remaining` usage shape does not exist — usage is
+  `{ usage: [...], month: { month, calls, costMinor } }` plus
+  `GET /ai/settings` for the limits.
+- **Advanced analytics (§11):** new `GET /analytics/cohorts|cities|
+  products|carriers` and `POST /analytics/natural-language`
+  (read-only, `422` on unparseable/write requests). Products carry no
+  profit split. NL is not an AI endpoint.
+- **QA reconciliation (2026-12-10):** the frontend initially followed
+  the draft doc while the backend followed the Phase 5 brief; QA
+  reconciled to the single implemented contract above (backend wins
+  where tested). Frontend fixes: trigger/action/condition enums and
+  flat action objects; Returns page now uses
+  approve/receive/reject/refund/exchange; AI services call the real
+  endpoints; analytics use the real `/analytics/*` endpoints; AI
+  usage reads `costMinor` (centimes) + settings. i18n parity: 1,091
+  keys EN/FR/AR, 0 missing.
+- **QA root-cause fix (2026-12-10):** the Phase 4 QA test
+  `qa-phase4-reconciliation.test.js:151` (duplicate Expense
+  idempotency key → `11000`) failed 242/243 in the baseline full run
+  and 12/13 standalone — not a load flake. Root cause, proven by
+  probe: Mongoose builds indexes once via `Model.init()` after
+  connect, and `tests/helpers.js` `clearDb()` used `dropDatabase()`,
+  which destroys the indexes while `$init` stays cached, so no test
+  after the first `clearDb` ran with any unique index. Fix:
+  `clearDb()` now deletes documents instead of dropping the database
+  (indexes survive), and `startTestDb()` awaits every model's
+  `$init`. A second latent bug surfaced by the fix: `User.email` and
+  `Workspace.slug` declared `unique: true` on the field **and** a
+  named unique index on the same keys, so the automatic index build
+  rejected with "Index already exists with a different name:
+  `email_1`" (previously swallowed); the redundant field-level flags
+  were removed, keeping the named indexes. The same await was added
+  to production boot (`src/config/db.js`, warn-and-continue on
+  failure) so early requests cannot land before unique indexes exist.
+  The test itself was not changed. Full suite after the fix: **243/243
+  (25 files)**.

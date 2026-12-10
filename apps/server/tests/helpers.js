@@ -34,6 +34,17 @@ export async function startTestDb() {
   dbPath = testDbPath();
   mongod = await MongoMemoryServer.create({ instance: { dbPath } });
   await mongoose.connect(mongod.getUri());
+  // Root cause of the QA Phase 4 flake (qa-phase4-reconciliation.test.js
+  // :151, Expense duplicate idempotencyKey): Mongoose builds each
+  // model's indexes exactly once via Model.init() after connect — and
+  // clearDb() used to dropDatabase(), which destroys those indexes
+  // while $init stays cached/resolved, so no test after the first
+  // clearDb ran with any unique index and the duplicate insert
+  // succeeded instead of 11000. Await the $init promise each model
+  // already started (do NOT call ensureIndexes() here — a second,
+  // concurrent index build races the automatic one and fails with
+  // "Index already exists with a different name"). See clearDb.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
   app = createApp();
   return app;
 }
@@ -52,7 +63,20 @@ export async function stopTestDb() {
 }
 
 export async function clearDb() {
-  if (mongoose.connection.db) await mongoose.connection.db.dropDatabase();
+  // Delete documents, do NOT dropDatabase(): dropping the database
+  // also drops every index, and Mongoose's one-shot Model.init() never
+  // rebuilds them — that is what made the QA duplicate-idempotency
+  // test (qa-phase4-reconciliation.test.js:151) fail with a resolved
+  // duplicate instead of 11000. Deleting rows keeps the collections
+  // and their indexes, so each test still starts with fresh data.
+  const db = mongoose.connection.db;
+  if (!db) return;
+  const collections = await db.listCollections().toArray();
+  await Promise.all(
+    collections
+      .filter((c) => !c.name.startsWith('system.'))
+      .map((c) => db.collection(c.name).deleteMany({})),
+  );
 }
 
 export function cookiesFrom(res) {

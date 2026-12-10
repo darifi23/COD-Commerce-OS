@@ -31,7 +31,7 @@ const refreshTokenSchema = new Schema(
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 100 },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     phone: { type: String, default: null, trim: true },
     locale: { type: String, enum: ['en', 'fr', 'ar'], default: 'fr' },
@@ -56,6 +56,11 @@ const userSchema = new Schema(
   { timestamps: true },
 );
 
+// No `unique: true` on the email field: the named unique index below
+// (users_email_unique) is the only email index. Declaring both made
+// Mongoose build the same keys twice (email_1 + users_email_unique),
+// which rejects the whole index build with "Index already exists
+// with a different name" and silently drops the model's other indexes.
 userSchema.index({ email: 1 }, { unique: true, name: 'users_email_unique' });
 userSchema.index({ status: 1, createdAt: -1 }, { name: 'users_status_created' });
 
