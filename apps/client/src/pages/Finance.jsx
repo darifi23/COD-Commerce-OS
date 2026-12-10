@@ -734,7 +734,7 @@ export function Finance() {
           <CardContent className="space-y-4">
             {canManage ? (
               <div className="flex justify-end">
-                <Button onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }}>{t('finance.addExpense')}</Button>
+                <Button size="lg" onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }}>{t('finance.addExpense')}</Button>
               </div>
             ) : null}
             {expensesQuery.isPending ? (
@@ -746,7 +746,7 @@ export function Finance() {
                 icon={Wallet}
                 title={t('finance.noExpenses')}
                 description={t('finance.noExpensesHint')}
-                action={canManage ? <Button onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }}>{t('finance.addExpense')}</Button> : undefined}
+                action={canManage ? <Button size="lg" onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }}>{t('finance.addExpense')}</Button> : undefined}
               />
             ) : (
               <>

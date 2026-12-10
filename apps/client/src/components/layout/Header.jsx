@@ -11,7 +11,7 @@ export function Header({ onMenuClick }) {
       <button
         type="button"
         onClick={onMenuClick}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden dark:text-slate-300 dark:hover:bg-ink-800"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 sm:h-9 sm:w-9 lg:hidden dark:text-slate-300 dark:hover:bg-ink-800"
         aria-label={t('nav.menu')}
       >
         <Menu className="h-5 w-5" aria-hidden="true" />

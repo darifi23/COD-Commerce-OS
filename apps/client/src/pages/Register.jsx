@@ -97,7 +97,7 @@ export function Register() {
             <Input id="confirmPassword" type="password" autoComplete="new-password" {...register('confirmPassword')} aria-invalid={Boolean(errors.confirmPassword)} />
           </FormField>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <FormField label={t('auth.currency')} htmlFor="currency">
             <Select id="currency" {...register('currency')}>
               {CURRENCIES.map((c) => (

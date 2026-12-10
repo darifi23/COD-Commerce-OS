@@ -1,0 +1,1 @@
+{"rewrites":[{"destination":"https://cod-commerce-os-server-production.up.railway.app/api/:path*","source":"/api/:path*"},{"destination":"/index.html","source":"/(.*)"}]}

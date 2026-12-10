@@ -404,7 +404,7 @@ function SenditConfigSection({ integration, canManage, onConnect }) {
                     dir="ltr"
                     value={webhookUrl}
                     onFocus={(e) => e.target.select()}
-                    className="font-mono text-xs"
+                    className="min-w-0 flex-1 font-mono text-xs"
                   />
                   <Button type="button" variant="outline" size="sm" onClick={copyWebhookUrl} disabled={!webhookUrl} className="shrink-0">
                     {copied ? <Check className="me-1 h-4 w-4" aria-hidden="true" /> : <Copy className="me-1 h-4 w-4" aria-hidden="true" />}

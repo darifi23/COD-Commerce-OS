@@ -3,8 +3,18 @@ import { getCookie } from '../lib/utils'
 // API client for COD Commerce OS.
 //
 // Contract (docs/API_DOCUMENTATION.md):
-// - Base URL: VITE_API_URL (full URL incl. /api/v1) or '/api/v1' in dev,
-//   where Vite proxies /api to the local server.
+// - Base URL: VITE_API_URL (full URL incl. /api/v1) or '/api/v1'.
+//   STAGING CONTRACT: the deployed frontend talks to the API SAME-ORIGIN
+//   via /api/v1. In production (Vercel) /api/* is rewritten to the Railway
+//   backend by apps/client/vercel.json, so the auth cookies (cco_token /
+//   cco_refresh) are FIRST-PARTY — this is what makes login survive on
+//   browsers that block third-party cookies (e.g. Brave). That only works
+//   if VITE_API_URL is the relative value `/api/v1` in the Vercel project
+//   settings (cod-commerce-os-staging) — an absolute Railway URL there
+//   bypasses the rewrite and the cookies go back to being cross-site.
+//   In local dev Vite proxies /api to the local server (vite.config.js).
+//   An absolute VITE_API_URL is only for non-Vercel deploys that serve
+//   the API same-origin some other way (or accept cross-site cookies).
 // - Auth: JWT in an HTTP-only cookie (cco_token) + rotating refresh cookie
 //   (cco_refresh). No token is ever stored in localStorage.
 // - Envelope: success { success: true, data, meta } /
@@ -17,8 +27,30 @@ import { getCookie } from '../lib/utils'
 //   `cco_csrf` cookie. The X-CSRF-Token header below is only sent if such a
 //   cookie ever exists (e.g. a future phase), and the server ignores it —
 //   sending it can never break the Origin check.
+//
+// - Global 401 handling: when a non-auth request still answers 401 after
+//   the refresh attempt (or the refresh itself is gone), the session is
+//   dead — the client dispatches UNAUTHORIZED_EVENT ('cco:unauthorized')
+//   on window. AuthContext listens and clears user + workspaces, and the
+//   route guard then sends the user to /login. This is what stops the app
+//   showing a logged-in shell whose data calls all 401. The event is
+//   NEVER dispatched for /auth/* paths: a wrong password on login must
+//   not log the user out or redirect-loop, and a 401 from the /auth/me
+//   bootstrap simply means "not logged in".
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
+
+/** Dispatched on window when the session is dead (see header comment). */
+export const UNAUTHORIZED_EVENT = 'cco:unauthorized'
+
+function notifyUnauthorized(path) {
+  // Auth calls never count as "session died": login with a wrong
+  // password, and the /auth/me bootstrap, both legitimately 401.
+  if (path.startsWith('/auth/')) return
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+  }
+}
 
 let currentWorkspaceId = null
 try {
@@ -117,6 +149,15 @@ async function request(path, { method = 'GET', body, headers = {}, signal, works
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      // Final answer is still 401 after the refresh attempt (or there
+      // was no refresh attempt because this is a retried request): the
+      // session is dead. Tell AuthContext so the shell stops pretending
+      // the user is logged in. Auth paths are excluded in
+      // notifyUnauthorized; the retried request dispatches at most once
+      // because the outer call returns the inner call's result/throw.
+      notifyUnauthorized(path)
+    }
     throw new ApiError(envelopeMessage(data, res.status), res.status, data)
   }
   return data
@@ -132,15 +173,30 @@ export const api = {
   /** Multipart upload. No JSON content-type; workspace header still sent. */
   upload: async (path, formData, { signal, workspaceId } = {}) => {
     const wsId = workspaceId !== undefined ? workspaceId : currentWorkspaceId
-    const res = await fetch(`${BASE_URL}${path}`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: wsId ? { 'x-workspace-id': wsId } : {},
-      body: formData,
-      signal,
-    })
+    const doFetch = () =>
+      fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: wsId ? { 'x-workspace-id': wsId } : {},
+        body: formData,
+        signal,
+      })
+    let res = await doFetch()
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      // Same refresh-once-then-report rule as request(): uploads
+      // (CSV import) must not silently fail on an expired access token.
+      try {
+        await doRefresh()
+        res = await doFetch()
+      } catch {
+        // Refresh failed — fall through and report the original 401.
+      }
+    }
     const data = parseBody(await res.text())
-    if (!res.ok) throw new ApiError(envelopeMessage(data, res.status), res.status, data)
+    if (!res.ok) {
+      if (res.status === 401) notifyUnauthorized(path)
+      throw new ApiError(envelopeMessage(data, res.status), res.status, data)
+    }
     return data
   },
 
@@ -152,13 +208,26 @@ export const api = {
    */
   download: async (path, { signal, workspaceId } = {}) => {
     const wsId = workspaceId !== undefined ? workspaceId : currentWorkspaceId
-    const res = await fetch(`${BASE_URL}${path}`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: wsId ? { 'x-workspace-id': wsId } : {},
-      signal,
-    })
+    const doFetch = () =>
+      fetch(`${BASE_URL}${path}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: wsId ? { 'x-workspace-id': wsId } : {},
+        signal,
+      })
+    let res = await doFetch()
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      // Same refresh-once-then-report rule as request(): exports must
+      // not silently fail on an expired access token.
+      try {
+        await doRefresh()
+        res = await doFetch()
+      } catch {
+        // Refresh failed — fall through and report the original 401.
+      }
+    }
     if (!res.ok) {
+      if (res.status === 401) notifyUnauthorized(path)
       const data = parseBody(await res.text())
       throw new ApiError(envelopeMessage(data, res.status), res.status, data)
     }

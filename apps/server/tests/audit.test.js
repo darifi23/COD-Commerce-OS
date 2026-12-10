@@ -5,6 +5,7 @@ import request from 'supertest';
 import { startTestDb, stopTestDb, clearDb, makeOwner, login, authHeaders, inviteAndJoin } from './helpers.js';
 import { seedCatalog, makeOrder, orderPayload } from './phase2-helpers.js';
 import AuditLog from '../src/models/AuditLog.js';
+import { writeAudit } from '../src/utils/audit.js';
 
 let app;
 beforeAll(async () => {
@@ -144,5 +145,40 @@ describe('audit log', () => {
       expect(row.entityId).toBeTruthy();
       expect(row.entityId).toBe(ws);
     }
+  });
+
+  it('sendit actions are in the enum and persist (regression: rows were silently lost)', async () => {
+    // Regression: integrationsService/senditService wrote
+    // 'sendit.districts_sync_started' and 'sendit.test_parcel_created'
+    // but neither was in the AuditLog action enum, so Mongoose rejected
+    // the rows and writeAudit swallowed the error — the operations
+    // succeeded but left no audit trail.
+    const owner = await makeOwner(app, { email: 'audit-sendit@example.ma' });
+    const ws = owner.workspace.id;
+    const actor = { id: owner.user.id, name: owner.user.name, email: owner.user.email };
+    await writeAudit({
+      workspaceId: ws,
+      actor,
+      action: 'sendit.districts_sync_started',
+      entityType: 'Integration',
+      entityId: ws,
+      after: { jobId: 'test-job' },
+    });
+    await writeAudit({
+      workspaceId: ws,
+      actor,
+      action: 'sendit.test_parcel_created',
+      entityType: 'Integration',
+      entityId: ws,
+      after: { code: 'TEST-1', isTest: true },
+    });
+    const rows = await AuditLog.find({
+      workspaceId: ws,
+      action: { $in: ['sendit.districts_sync_started', 'sendit.test_parcel_created'] },
+    }).lean();
+    expect(rows.map((r) => r.action).sort()).toEqual([
+      'sendit.districts_sync_started',
+      'sendit.test_parcel_created',
+    ]);
   });
 });

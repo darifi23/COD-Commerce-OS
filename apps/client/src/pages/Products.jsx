@@ -973,7 +973,7 @@ function PerformanceModal({ product, onClose }) {
     <Modal open onClose={onClose} title={t('products.performance')} description={product.name}>
       <div className="space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">{t('products.performanceHint')}</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField label={t('orders.from')} htmlFor="perf-start">
             <Input id="perf-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </FormField>

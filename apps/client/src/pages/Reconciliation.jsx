@@ -246,7 +246,7 @@ function PayoutModal({ open, onClose, carriers, unsettledOrders, onSaved }) {
                       id={`payout-order-${o.id}`}
                       checked={checked}
                       onChange={() => toggleOrder(o)}
-                      className="h-4 w-4 accent-brand-600"
+                      className="h-5 w-5 shrink-0 accent-brand-600"
                     />
                     <label htmlFor={`payout-order-${o.id}`} className="min-w-0 flex-1 text-sm font-medium text-slate-700 dark:text-slate-200">
                       {o.orderNumber || o.id}
@@ -717,7 +717,7 @@ export function Reconciliation() {
         <CardContent className="space-y-4">
           {canCreatePayout ? (
             <div className="flex justify-end">
-              <Button onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button>
+              <Button size="lg" onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button>
             </div>
           ) : null}
           {payoutsQuery.isPending ? (
@@ -729,7 +729,7 @@ export function Reconciliation() {
               icon={Scale}
               title={t('reconciliation.noPayouts')}
               description={t('reconciliation.noPayoutsHint')}
-              action={canCreatePayout ? <Button onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button> : undefined}
+              action={canCreatePayout ? <Button size="lg" onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button> : undefined}
             />
           ) : (
             <>

@@ -1,34 +1,32 @@
 # COD Commerce OS — Deployment Runbook
 
-> **Status (2026-12-10, first staging deploy): frontend staging is LIVE;
-> backend is NOT deployed.** The frontend (React/Vite static build) is
-> deployed on Vercel as project `cod-commerce-os-staging` at
-> https://cod-commerce-os-staging.vercel.app/ (deployment
-> `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`, READY, from `main` @ `4f076859`,
-> verified independently 2026-12-10 by QA/docs worker via the Vercel
-> connector + curl: homepage 200, `<title>COD Commerce OS</title>`,
-> bundle asset loads). `VITE_API_URL` is unset, so the deployed client
-> falls back to the relative `/api/v1` path and every API call 404s
-> until a backend exists. **Backend deploy fix (2026-12-10, local
-> only):** the first Railway deploy attempt failed because the service
-> was configured with Root Directory `apps/server`, which put
-> `packages/` outside the build context — 63 files under
-> `apps/server/src` import `../../../../packages/shared/src/...` and
-> crashed with `Cannot find module '/packages/shared/src/errors.js'`
-> from `csrfOriginCheck.js`. The fix (no application code changed) is
-> a repo-root `railway.json` (NIXPACKS, build `npm run build`, start
-> `npm start`) and the Railway dashboard settings in §4 — **the
-> backend is still awaiting the Railway dashboard changes + redeploy
-> and the staging env vars (`MONGODB_URI`, JWT secrets, `CLIENT_URL`),
-> so `/health` is still unproven on Railway.** No Railway service
-> exists yet, no Atlas staging database was created, no env vars were
-> set in any dashboard, no secrets were generated. The backend deploy
-> is blocked on Waha-only steps (see §2, §4, §6 and
-> `docs/STAGING_DEPLOY_CHECKLIST.md`). No production deployment exists.
-> Until the backend is live, every verification runs locally against
-> `mongodb-memory-server` — do not claim any environment is live
-> end-to-end. A real browser render + console check of the staging
-> frontend has NOT been done yet and is still required.
+> **Status (2026-12-10, staging audit — backend now LIVE, 401 incident
+> found and fixed locally):** frontend staging is LIVE
+> (https://cod-commerce-os-staging.vercel.app/) and the backend is LIVE on
+> Railway (https://cod-commerce-os-server-production.up.railway.app/api/v1,
+> `/health` returns `{"status":"ok","version":"0.1.0","db":"connected"}`,
+> Atlas DB `cod-commerce-os-staging`, verified by curl 2026-12-10). Waha
+> registered (workspace "Darifi") and logged in, but Reconciliation showed
+> "Finance data could not be loaded — Authentication required". **Root
+> cause (proven by curl):** login set `SameSite=Lax` cookies with no
+> `Secure` flag, so browsers withheld them on cross-site fetch (Vercel →
+> Railway); the same reconciliation request WITH the cookie returns 200
+> with real data, WITHOUT it returns 401. **Fix (in the local tree,
+> unpushed — needs Waha's approval to push, then a Railway + Vercel
+> redeploy):** (1) server cookie hardening — `COOKIE_SECURE=true` now
+> also yields Secure + SameSite=None (`apps/server/src/middleware/auth.js`,
+> test `apps/server/tests/cookie-policy.test.js`); (2) same-origin proxy —
+> `apps/client/vercel.json` rewrites `/api/:path*` to the Railway backend,
+> so the browser only talks to the Vercel origin and cookies are
+> first-party; `VITE_API_URL` must be the relative `/api/v1` (see §3);
+> (3) global 401 handling — a surviving 401 now clears the session and
+> sends the user to `/login` instead of showing a logged-in shell whose
+> data calls all 401 (`apps/client/src/services/api.js`,
+> `contexts/AuthContext.jsx`). Full evidence:
+> `docs/STAGING_401_AUDIT.md`. **Still outstanding:** the push, Railway
+> `COOKIE_SECURE=true`, Vercel redeploy, and a real browser login +
+> Reconciliation check (parent agent's job — no live browser in this
+> audit).
 
 Companion docs: `docs/DEPLOYMENT.md` (the plan, hosting options, open
 decisions), `docs/API_DOCUMENTATION.md` (the API), `.env.example` (every
@@ -45,13 +43,17 @@ Merchant browser / phone
 Frontend (React/Vite static build) — Vercel project `cod-commerce-os-staging`
   LIVE 2026-12-10: https://cod-commerce-os-staging.vercel.app/
   (deployment dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9, READY, main @ 4f076859)
-        │  VITE_API_URL = https://<backend-host>/api/v1
-        │  (UNSET on 2026-12-10 — client falls back to relative /api/v1,
-        │   which 404s on the static host until the backend exists)
-        ▼ (https, /api/v1)
+        │  Same-origin API: Vercel rewrites /api/* to the Railway backend
+        │  (apps/client/vercel.json) — VITE_API_URL = /api/v1 (relative).
+        │  An absolute VITE_API_URL would bypass the rewrite and make the
+        │  auth cookies cross-site again (see §3 and the 2026-12-10 401
+        │  incident, docs/STAGING_401_AUDIT.md).
+        ▼ (https, /api/v1 — first-party, via the Vercel rewrite)
 Backend API (Express) + workers (BullMQ, only when QUEUE_DRIVER=bullmq)
 — one long-lived Node service (Railway Free chosen for staging; see §2)
-— NOT DEPLOYED as of 2026-12-10 (blocked on Waha-only steps)
+— LIVE 2026-12-10: https://cod-commerce-os-server-production.up.railway.app
+  (/health → {"status":"ok","version":"0.1.0","db":"connected"}, verified
+  by curl 2026-12-10; Atlas DB cod-commerce-os-staging)
         │                │
         ▼                ▼
 MongoDB Atlas     Redis (only if QUEUE_DRIVER=bullmq)
@@ -99,17 +101,20 @@ worker 2026-12-10: `npm --prefix apps/client run build` succeeds in
    `apps/client`, framework Vite).
 2. Build command: `npm run build`. Output directory: `dist`.
 3. Environment variables (Vercel dashboard, per environment):
-   - `VITE_API_URL` — the backend URL **including** `/api/v1`, e.g.
-     `https://cod-commerce-os-staging.up.railway.app/api/v1`.
-   - **Currently UNSET (2026-12-10).** The deployed bundle contains no
-     backend hostname (verified by inspecting the served JS: no
-     absolute API host, no `VITE_API_URL` literal) and the client falls
-     back to the relative `/api/v1` path (`apps/client/src/services/api.js`:
-     `import.meta.env.VITE_API_URL || '/api/v1'`), so API calls 404 on
-     the static host. **Vite bakes `VITE_API_URL` into the bundle at
-     build time — setting it later requires a redeploy (a Vercel
-     redeploy from the same commit is enough; no code change needed).**
-     Do not set it until the Railway service URL is known.
+   - `VITE_API_URL` — **the relative value `/api/v1`** for the Vercel
+     staging deploy. The same-origin contract (2026-12-10 401 fix):
+     `apps/client/vercel.json` rewrites `/api/:path*` to
+     `https://cod-commerce-os-server-production.up.railway.app/api/:path*`,
+     so the browser only talks to the Vercel origin and the auth cookies
+     are first-party. **Never set an absolute backend URL here** — it
+     bypasses the rewrite, makes the cookies cross-site again, and
+     reintroduces the 401 incident. An absolute `VITE_API_URL` is only
+     for non-Vercel deploys. **Vite bakes `VITE_API_URL` into the bundle
+     at build time — changing it requires a redeploy** (a Vercel
+     redeploy from the same commit is enough; no code change needed).
+     (History: on the first 2026-12-10 deploy `VITE_API_URL` was unset
+     and the client fell back to relative `/api/v1`, which 404'd on the
+     static host until the backend existed and the rewrite landed.)
 4. Production deploys only from `main`; preview deployments per PR.
    Staging deploys automatically from `main` via the Vercel–GitHub
    integration (this is how the 2026-12-10 deploy happened).
@@ -119,10 +124,13 @@ worker 2026-12-10: `npm --prefix apps/client run build` succeeds in
 
 ## 4. Deploy the backend (long-lived Node service)
 
-**Status 2026-12-10: NOT DEPLOYED — deploy fixed locally, redeploy
-pending.** No Railway service exists, no env vars have been set, no
-secrets were generated. Blocked on the Waha-only steps in §2 /
-`docs/STAGING_DEPLOY_CHECKLIST.md`.
+**Status 2026-12-10: LIVE on Railway** —
+https://cod-commerce-os-server-production.up.railway.app
+(`/health` → `{"status":"ok","version":"0.1.0","db":"connected"}`, verified
+by curl 2026-12-10; Atlas DB `cod-commerce-os-staging`). The deploy fix
+in §4.2 landed and the service runs. Still outstanding from the 401
+incident: set `COOKIE_SECURE=true` in Railway (§5) and redeploy after the
+fix is pushed, so the live cookies are Secure + SameSite=None.
 
 ### 4.1 Why the first deploy failed (root cause, 2026-12-10)
 
@@ -195,25 +203,49 @@ so both `apps/server` and `packages/shared` are in the build context.
 
 Set per environment (local / staging / production) in the hosting
 dashboard. Full list with placeholders: `.env.example`. **Staging
-names only (no values):** `NODE_ENV=staging`, `MONGODB_URI` (Waha
-fills in), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (fresh random,
-≥ 32 chars each, different from each other — generate with
-`openssl rand -hex 32`), `JWT_ACCESS_EXPIRES_IN` (`15m` default),
-`JWT_REFRESH_EXPIRES_DAYS` (`7` default), `BCRYPT_COST` (`12` default),
-`CLIENT_URL` = `https://cod-commerce-os-staging.vercel.app` (the real
-frontend origin, now known), `QUEUE_DRIVER=in_process` (no Redis),
-`INTEGRATION_ENCRYPTION_KEY` (fresh 64 hex chars; required before any
-integration saves credentials), `COOKIE_SECURE` leave unset/false for
-staging (`true` only in production). `PORT` is injected by Railway —
-do not set manually. NOT set for staging: `REDIS_URL`, `WHATSAPP_*`,
-`CARRIER_*`, `SMTP_*` / `EMAIL_FROM`, `S3_*`, any billing vars. Do not
-enable `QUEUE_DRIVER=bullmq` on staging until job processing is
-verified against live Redis. Full staging table + generation
+names only (no values):** `NODE_ENV` — see the warning below, **never
+`staging`**; `MONGODB_URI` (Waha fills in), `JWT_ACCESS_SECRET`,
+`JWT_REFRESH_SECRET` (fresh random, ≥ 32 chars each, different from each
+other — generate with `openssl rand -hex 32`), `JWT_ACCESS_EXPIRES_IN`
+(`15m` default), `JWT_REFRESH_EXPIRES_DAYS` (`7` default), `BCRYPT_COST`
+(`12` default), `CLIENT_URL` = `https://cod-commerce-os-staging.vercel.app`
+(the real frontend origin, now known), `QUEUE_DRIVER=in_process` (no
+Redis), `INTEGRATION_ENCRYPTION_KEY` (fresh 64 hex chars; required before
+any integration saves credentials), **`COOKIE_SECURE=true` (REQUIRED on
+staging since the 2026-12-10 401 fix — see below)**. `PORT` is injected by
+Railway — do not set manually. NOT set for staging: `REDIS_URL`,
+`WHATSAPP_*`, `CARRIER_*`, `SMTP_*` / `EMAIL_FROM`, `S3_*`, any billing
+vars. Do not enable `QUEUE_DRIVER=bullmq` on staging until job processing
+is verified against live Redis. Full staging table + generation
 instructions: `docs/STAGING_DEPLOY_CHECKLIST.md`.
+
+> **NODE_ENV warning (2026-12-10):** `apps/server/src/config/env.js`
+> allows only `development | test | production` — setting
+> `NODE_ENV=staging` on Railway makes the server fail fast at startup
+> ("Invalid environment configuration"). Leave `NODE_ENV` unset (defaults
+> to `development`) or set it to `production`; do NOT invent a `staging`
+> value. Earlier drafts of this runbook wrote `NODE_ENV=staging` — that
+> was wrong and is corrected here.
+
+> **COOKIE_SECURE (2026-12-10 401 fix):** before the fix, cookies were
+> Secure + SameSite=None only when `NODE_ENV=production`, so the staging
+> server emitted `SameSite=Lax` cookies with no `Secure` flag and browsers
+> withheld them on cross-site fetch — the logged-in user got 401 on every
+> authenticated call (`docs/STAGING_401_AUDIT.md`). The fix
+> (`apps/server/src/middleware/auth.js`, `cookieSecure()`) honours
+> `COOKIE_SECURE=true` as well as `NODE_ENV=production`, and emits
+> SameSite=None only together with Secure. **Set `COOKIE_SECURE=true` in
+> Railway for staging** (and keep it `true` in production). The old advice
+> in this section ("leave unset/false for staging, true only in
+> production") caused the incident and is corrected here. The Vercel
+> `/api` rewrite (§3) makes cookies first-party, so the proxy alone would
+> also fix the 401 — `COOKIE_SECURE=true` is the hardening that keeps
+> direct Railway calls working too.
 
 | Variable | Required | Notes |
 |---|---|---|
-| `NODE_ENV` | Always | `development` / `staging` / `production` |
+| `NODE_ENV` | Always | `development` / `test` / `production` only — **never
+`staging`** (the env schema rejects it and the server fails fast). |
 | `PORT` | Always | Backend listen port (default 5000) |
 | `MONGODB_URI` | Always (except `test`) | Atlas URI with real credentials, per environment. Tests use `mongodb-memory-server` and never touch Atlas. |
 | `JWT_ACCESS_SECRET` | Always | ≥ 32 random chars, unique per environment, **never the placeholder**. No default — the server will not start without it. Access ≠ refresh value. |
@@ -222,7 +254,9 @@ instructions: `docs/STAGING_DEPLOY_CHECKLIST.md`.
 | `JWT_REFRESH_EXPIRES_DAYS` | Optional | Default `7` |
 | `BCRYPT_COST` | Optional | Default `12` (minimum 12) |
 | `CLIENT_URL` | Always | Exact frontend origin for CORS + cookies (comma-separated allow-list). Must be the real deployed origin in production. |
-| `COOKIE_SECURE` | Production | `true` in production (HTTPS-only cookies). |
+| `COOKIE_SECURE` | Staging + production | `true` on staging and production
+(HTTPS-only cookies, Secure + SameSite=None). Required on staging since
+the 2026-12-10 401 fix — see §5. |
 | `RATE_LIMIT_*` | Optional | Defaults: auth 20 / 15 min, API 300 / 15 min, webhooks 600 / 1 min (see API docs §1.7). |
 | `QUEUE_DRIVER` | Optional | `in_process` (default) or `bullmq` |
 | `REDIS_URL` | Only with `bullmq` | Redis connection string. |
@@ -241,7 +275,7 @@ instructions: `docs/STAGING_DEPLOY_CHECKLIST.md`.
   from each other.
 - `MONGODB_URI` points at the intended database (staging never points
   at production).
-- `COOKIE_SECURE=true` in production.
+- `COOKIE_SECURE=true` in production **and staging**.
 - `CLIENT_URL` is the exact deployed frontend origin.
 - `WHATSAPP_APP_SECRET` / `CARRIER_WEBHOOK_SECRET` are set in
   production (see the webhook warning above).
@@ -288,6 +322,24 @@ debugging forward on a broken deploy.
    → create order → transition to delivered → reconciliation summary
    shows the delivered COD outstanding (never settled without a payout)
    → profit report returns the delivered-basis figures.
+
+   **Run 2026-12-10 (QA/docs worker, curl against live staging, diag test
+   account — full table in `docs/STAGING_401_AUDIT.md` §3/§5): PASS.**
+   `/health` 200 `db: connected`; login 200; store 201 ("Diag Store");
+   product 201 (DIAG-001, 24900/9000, stock 10→9); order 201 (CMD-000001,
+   24900); transitions confirmed → ready_to_ship → shipped → delivered
+   (a note is required for `delivered` — 400 without one, 200 with one);
+   delivered order has `paymentStatus: collected`,
+   `deliveredCodMinor: 24900`, `settledMinor: 0`; reconciliation
+   `expectedCodMinor 24900, deliveredCodMinor 24900, settledMinor 0,
+   outstandingMinor 24900`; profit deliveredOrders 1, revenue.delivered
+   24900, gross = net = 12900; dashboard `outstandingCod 24900`;
+   billing free plan, provider manual. 49 GETs swept: 47 × 200, 2 × 404
+   (both explained, neither a defect — unencoded `sendit` provider key;
+   Sendit webhook-url with no token). Tenant isolation verified live
+   (no workspace header → 400, foreign workspace → 403). **Not covered
+   by curl:** the browser render + login journey — still outstanding
+   (see §3 step 5).
 4. Frontend: sign-in page loads; log in; dashboard loads with real
    (possibly zero) figures — never invented numbers.
 5. Jobs (only when `QUEUE_DRIVER=bullmq`): `GET /api/v1/jobs` lists
@@ -332,37 +384,37 @@ automatically from `main`; production deploys only on an explicit
 release/tag (or manual promote from staging) — decided with the user
 at Phase 6.
 
-> **Known lint state (2026-12-10):** server `npm run lint` currently
-> fails with 3 errors in `apps/server/src/services/pdpaService.js`
-> (unused variables, Phase 6 §6.4 work) — fix there, not by disabling
-> the rule. Client lint is clean.
+> **Known lint state (2026-12-10):** server `npm run lint` and client
+> `npm run lint` are both clean (re-verified by the QA/docs worker during
+> the staging 401 audit, after the cookie/401 fixes landed in the tree).
+> The old 3-error note about `pdpaService.js` no longer applies.
 
 ## 10. What is NOT yet live (do not claim otherwise)
 
 - **Frontend staging IS live since 2026-12-10**
   (https://cod-commerce-os-staging.vercel.app/, Vercel project
   `cod-commerce-os-staging`, deployment `dpl_5pgKsNkj55eqPbaUWchxQ6dJfca9`,
-  READY, main @ `4f076859`) — but it is a static shell only: no backend
-  is wired in (`VITE_API_URL` unset, API calls 404), and no real browser
-  render + console check has been done yet.
-- **No backend deployment anywhere.** No Railway service, no Atlas
-  staging database, no env vars set. Blocked on Waha-only steps (§2).
-  **Deploy fix done locally 2026-12-10** (see §4.2): the `apps/server`
-  Root Directory broke the first deploy (`packages/shared` outside the
-  build context — `Cannot find module '/packages/shared/src/errors.js'`);
-  the fix is a repo-root `railway.json` + start `npm start` + the
-  dashboard settings table in §4.2. **Status is "fixed locally,
-  redeploy pending"** — the Railway redeploy (with `MONGODB_URI`/JWT
-  secrets/`CLIENT_URL` set) still has to prove `/health` answers
-  `db:"connected"`.
+  READY, main @ `4f076859`) — and the backend is live too (see below).
+  The 2026-12-10 401 fix (Vercel `/api` rewrite + `VITE_API_URL=/api/v1`,
+  §3) is in the local tree and awaits push + redeploy; **a real browser
+  render + console check + login journey has still not been done.**
+- **Backend IS live on Railway since 2026-12-10.**
+  https://cod-commerce-os-server-production.up.railway.app —
+  `/health` answers `db:"connected"`, Atlas DB `cod-commerce-os-staging`.
+  The earlier "no backend" state is history (§4.1–§4.2: the first deploy
+  failed on Root Directory `apps/server`; fixed with repo-root
+  `railway.json` + start `npm start`). **Still outstanding:** set
+  `COOKIE_SECURE=true` in Railway and redeploy after the 401 fix is
+  pushed (see §5), then verify login in a real browser.
 - **No production deployment.**
 - **No billing provider.** Plan changes are manual; no payment is
   collected, no invoices exist, no prices are set.
 - **WhatsApp: mock adapter only.** The real `meta_cloud` adapter is
   implemented but has never been exercised against Meta — no WhatsApp
   Business app, phone number, or token exists.
-- **Carrier: mock only.** No carrier chosen; no account, no sandbox.
-  Tracking numbers are deterministic `MOCK-<orderNumber>`.
+- **Carrier: Sendit chosen (2026-12-10), adapter mock-tested only.** No
+  Sendit account or keys exist yet; the adapter has never been exercised
+  against live Sendit. Tracking numbers are deterministic `MOCK-<orderNumber>`.
 - **AI: deterministic + `mock_llm` only.** No real LLM provider, no
   budget cap approved.
 - **YouCan / Shopify / Meta CAPI:** interfaces/stub only — every call

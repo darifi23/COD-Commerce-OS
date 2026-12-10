@@ -89,6 +89,12 @@ const AUDIT_ACTIONS = [
   'account.deleted',
   // Phase 6 actions (billing/subscriptions).
   'billing.plan_changed',
+  // Sendit carrier actions (written by integrationsService /
+  // senditService; missing these from the enum used to silently drop
+  // the rows — writeAudit never throws, so the enum validation error
+  // was only logged server-side).
+  'sendit.districts_sync_started',
+  'sendit.test_parcel_created',
 ];
 
 const auditLogSchema = new Schema(

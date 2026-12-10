@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { authService } from '../services/auth'
+import { UNAUTHORIZED_EVENT } from '../services/api'
 
 // Auth state: the user + the workspaces they belong to, from GET /auth/me.
 // The session lives in HTTP-only cookies; nothing auth-related is stored
@@ -57,6 +58,25 @@ export function AuthProvider({ children }) {
       cancelled = true
     }
   }, [refreshMe])
+
+  // Global 401 handling (see services/api.js): when a data call still
+  // answers 401 after the refresh attempt, the session is dead. Clear
+  // the user + workspaces so the shell stops showing a logged-in user
+  // whose data calls all fail. Deliberately no navigation here — the
+  // route guard (App.jsx ProtectedRoute) sends an unauthenticated user
+  // on a protected route to /login. No loop is possible: the event is
+  // never dispatched for /auth/* paths (login with a wrong password, or
+  // the /auth/me bootstrap), and the login page itself makes no data
+  // calls, so nothing on /login can fire it again. Clearing is
+  // idempotent, so several concurrent 401s just clear twice.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null)
+      setWorkspaces([])
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [])
 
   const login = useCallback(
     async (credentials) => {

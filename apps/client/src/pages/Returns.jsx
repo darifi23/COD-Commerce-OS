@@ -150,6 +150,7 @@ function RequestModal({ open, onClose, onCreated }) {
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={t('returns.orderLookupPlaceholder')}
                 dir="ltr"
+                className="min-w-0 flex-1"
               />
               <Button type="button" variant="outline" onClick={() => setSubmittedSearch(searchTerm.trim())}>
                 {t('common.search')}

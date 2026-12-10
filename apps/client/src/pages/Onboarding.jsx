@@ -109,7 +109,7 @@ export function Onboarding() {
           <FormField label={t('onboarding.workspaceName')} htmlFor="ws-name" error={workspaceForm.formState.errors.name?.message} required>
             <Input id="ws-name" autoComplete="organization" placeholder="BaloBali" {...workspaceForm.register('name')} />
           </FormField>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <FormField label={t('onboarding.currency')} htmlFor="ws-currency">
               <Select id="ws-currency" {...workspaceForm.register('currency')}>
                 {CURRENCIES.map((c) => (

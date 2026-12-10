@@ -265,7 +265,7 @@ export function Members() {
             <div className="space-y-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-ink-700">
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{t('team.inviteLinkLabel')}</p>
               <div className="flex gap-2">
-                <Input readOnly value={inviteLink} onFocus={(e) => e.target.select()} aria-label={t('team.inviteLinkLabel')} />
+                <Input readOnly value={inviteLink} onFocus={(e) => e.target.select()} aria-label={t('team.inviteLinkLabel')} className="min-w-0 flex-1" />
                 <Button type="button" variant="secondary" onClick={copyInviteLink}>
                   {linkCopied ? t('team.linkCopied') : t('team.copyLink')}
                 </Button>
