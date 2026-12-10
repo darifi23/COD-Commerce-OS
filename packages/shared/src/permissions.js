@@ -6,6 +6,10 @@
 // Permission matrix (✓ = allowed):
 // | Capability                                | owner | admin | manager | operator | viewer |
 // | Manage workspace / billing / subscription |   ✓   |   —   |    —    |    —     |   —    |
+// | Read billing / subscription + usage       |   ✓   |   ✓   |    —    |    —     |   —    |
+// (Phase 6 §6.6: billing READ is Owner/Admin per API docs §12.5; billing
+// MANAGE — plan changes — is Owner only. The first matrix row above is
+// the manage side.)
 // | Manage team (invite, roles, remove)       |   ✓   |   ✓   |    —    |    —     |   —    |
 // | Manage stores, integrations, fin. settings|   ✓   |   ✓   |    —    |    —     |   —    |
 // | Create / edit products, stock             |   ✓   |   ✓   |    ✓    |    —     |   —    |
@@ -51,6 +55,9 @@ export const PERMISSIONS = Object.freeze({
   AI_MANAGE: 'ai:manage',
   AI_READ: 'ai:read',
   AUDIT_READ: 'audit:read',
+  // Phase 6 permissions (billing/subscriptions).
+  BILLING_READ: 'billing:read',
+  BILLING_MANAGE: 'billing:manage',
   // Phase 4 permissions (integrations, shipments, jobs, WhatsApp).
   INTEGRATION_MANAGE: 'integrations:manage',
   INTEGRATION_READ: 'integrations:read',
@@ -88,6 +95,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.AI_MANAGE,
     PERMISSIONS.AI_READ,
     PERMISSIONS.AUDIT_READ,
+    PERMISSIONS.BILLING_READ,
     PERMISSIONS.INTEGRATION_MANAGE,
     PERMISSIONS.INTEGRATION_READ,
     PERMISSIONS.SHIPMENT_MANAGE,

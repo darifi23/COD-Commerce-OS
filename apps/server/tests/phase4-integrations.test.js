@@ -4,7 +4,15 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { startTestDb, stopTestDb, clearDb, makeOwner, inviteAndJoin, authHeaders } from './helpers.js';
+import {
+  startTestDb,
+  stopTestDb,
+  clearDb,
+  makeOwner,
+  inviteAndJoin,
+  authHeaders,
+  upgradePlan,
+} from './helpers.js';
 import { seedCatalog, makeOrder, transitionOrder, orderPayload } from './phase2-helpers.js';
 import Integration from '../src/models/Integration.js';
 import Message from '../src/models/Message.js';
@@ -538,6 +546,8 @@ describe('Phase 4 permissions + tenant isolation', () => {
   it('Viewer cannot create integrations; Operator cannot read jobs; Manager can read jobs', async () => {
     const owner = await makeOwner(app);
     const ws = owner.workspace.id;
+    // Phase 6 §6.6: 3 invites + owner = 4 seats, over the free plan's 3.
+    await upgradePlan(app, owner, ws, 'starter');
     const viewer = await inviteAndJoin(app, owner, ws, { email: 'viewer-p4@example.ma', role: 'viewer' });
     const operator = await inviteAndJoin(app, owner, ws, {
       email: 'operator-p4@example.ma',

@@ -891,19 +891,36 @@ provider SDK directly.
 
 ### 12.5 Billing and subscriptions
 
-- [ ] Plans (MVP): a free/starter tier with explicit limits (orders/month,
+- [x] Plans (MVP): a free/starter tier with explicit limits (orders/month,
       team seats, WhatsApp messages/month, AI usage) and a paid tier.
-      Exact numbers are a business decision recorded in Settings before
-      Phase 6; the code enforces whatever is configured.
-- [ ] Limit enforcement is server-side, per workspace, with a clear
+      **Phase 6 (2026-12-10): implemented** — free/starter/growth/scale
+      with provisional limits (free 100 orders / 3 seats / 1 store /
+      0 AI / 0 WhatsApp per month; see API docs §12.5). Exact prices
+      are STILL a business decision for Waha — no price is set and no
+      billing provider is chosen; plan changes are manual.
+- [x] Limit enforcement is server-side, per workspace, with a clear
       `402`/`403` + upgrade prompt — never a silent failure, never a
-      client-side-only check.
-- [ ] Subscription state: `{ workspaceId, plan, status, currentPeriodEnd,
+      client-side-only check. **Phase 6: implemented as `403
+      SUBSCRIPTION_LIMIT`** (orders, seats) and `429 AI_LIMIT_EXCEEDED`
+      (AI) — the PRD's `402` was not used; the API docs §3 code table is
+      authoritative. Enforced in `ordersService.createOrder`,
+      `workspaceService.inviteMember`, `ai/gateway.complete` and proven
+      by `tests/billing.test.js`. WhatsApp/store checks exist as tested
+      service functions but are not yet wired into the send /
+      store-create paths (pre-launch gap, see LAUNCH_READINESS.md).
+- [x] Subscription state: `{ workspaceId, plan, status, currentPeriodEnd,
       limits, usage }`. Billing provider integration (e.g. Stripe) is
       Phase 6; until then the subscription endpoints return the
       configured plan honestly and mark payment as "not yet configured".
-- [ ] Cancelling a subscription never deletes workspace data; the
-      workspace falls back to the free tier's limits.
+      **Phase 6: the endpoints are implemented and the payment state is
+      honestly `provider: 'manual'`, `paymentConfigured: false`,
+      `priceMinor: null`; invoices are `[]`. The provider choice is
+      still open — it is Waha's decision.**
+- [x] Cancelling a subscription never deletes workspace data; the
+      workspace falls back to the free tier's limits. **Phase 6:
+      implemented** — a plan change creates a new row (history kept)
+      and a downgrade leaves all data readable; proven by test
+      (`billing.test.js`: downgrade keeps orders readable).
 
 ### 12.6 Team and settings
 

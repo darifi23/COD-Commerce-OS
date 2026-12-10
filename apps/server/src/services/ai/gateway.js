@@ -20,6 +20,7 @@ import AIUsage from '../../models/AIUsage.js';
 import Workspace from '../../models/Workspace.js';
 import { writeAudit } from '../../utils/audit.js';
 import logger from '../../utils/logger.js';
+import { checkAiCallLimit } from '../billingService.js';
 
 export const DETERMINISTIC_MODEL = 'deterministic-v1';
 export const MOCK_MODEL = 'mock-llm-v1';
@@ -174,6 +175,27 @@ export async function complete(workspaceId, actor, feature, input, handlers) {
     ]);
   }
   const usage = await getMonthlyUsage(workspaceId);
+  // Phase 6 §6.6 — the PLAN's monthly AI call limit is the outer bound:
+  // on the free plan it is 0, so AI is off until the workspace upgrades.
+  // A plan breach is 429 AI_LIMIT_EXCEEDED with a `limited` usage row,
+  // exactly like a workspace-settings cap breach below.
+  try {
+    await checkAiCallLimit(workspaceId, usage.calls);
+  } catch (err) {
+    await recordUsage({
+      workspaceId,
+      provider,
+      model,
+      feature,
+      tokensIn: 0,
+      tokensOut: 0,
+      costMinor: 0,
+      status: 'limited',
+      error: err.message,
+      actor,
+    });
+    throw err;
+  }
   // Limits are checked BEFORE the provider is called.
   if (settings.monthlyCallLimit !== null && settings.monthlyCallLimit !== undefined) {
     if (usage.calls >= settings.monthlyCallLimit) {

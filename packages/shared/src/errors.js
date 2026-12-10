@@ -14,6 +14,10 @@ export const ERROR_CODES = Object.freeze({
   INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
   UNPROCESSABLE: 'UNPROCESSABLE',
   RATE_LIMITED: 'RATE_LIMITED',
+  SUBSCRIPTION_LIMIT: 'SUBSCRIPTION_LIMIT',
+  AI_LIMIT_EXCEEDED: 'AI_LIMIT_EXCEEDED',
+  AI_DISABLED: 'AI_DISABLED',
+  CONSENT_REQUIRED: 'CONSENT_REQUIRED',
   SESSION_REVOKED: 'SESSION_REVOKED',
   NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
   PROVIDER_ERROR: 'PROVIDER_ERROR',
@@ -59,6 +63,14 @@ export class ApiError extends Error {
 
   static rateLimited(message = 'Too many requests', code = ERROR_CODES.RATE_LIMITED) {
     return new ApiError(429, message, code);
+  }
+
+  // Phase 6 §6.6 — plan limit reached (orders, seats, AI, WhatsApp,
+  // stores). 403 with the documented SUBSCRIPTION_LIMIT code; the
+  // message names the limit and the plan so the client can show the
+  // upgrade path. Details carry limit/plan/usage for the UI.
+  static subscriptionLimit(message, details) {
+    return new ApiError(403, message, ERROR_CODES.SUBSCRIPTION_LIMIT, details);
   }
 }
 

@@ -2,7 +2,7 @@
 // deterministic vs mock labelling, features never mutating data.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startTestDb, stopTestDb, clearDb, makeOwner, authHeaders } from './helpers.js';
+import { startTestDb, stopTestDb, clearDb, makeOwner, authHeaders, upgradePlan } from './helpers.js';
 import { seedCatalog } from './phase2-helpers.js';
 import { makeDeliveredOrder } from './finance-helpers.js';
 import Order from '../src/models/Order.js';
@@ -29,6 +29,10 @@ function aiBase(actor, wsId) {
 async function deliveredFixture() {
   const owner = await makeOwner(app);
   const ws = owner.workspace.id;
+  // Phase 6 §6.6: the free plan allows 0 AI calls/month, so AI fixtures
+  // run on the starter plan (100 calls/month). The free-plan block is
+  // proven by apps/server/tests/billing.test.js.
+  await upgradePlan(app, owner, ws, 'starter');
   const { store, variants } = await seedCatalog(app, owner, ws);
   const order = await makeDeliveredOrder(app, owner, ws, { store, variants });
   return { owner, ws, order };

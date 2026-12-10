@@ -3,7 +3,15 @@
 // UI hiding is not enforcement — these tests hit the API directly.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startTestDb, stopTestDb, clearDb, makeOwner, authHeaders, inviteAndJoin } from './helpers.js';
+import {
+  startTestDb,
+  stopTestDb,
+  clearDb,
+  makeOwner,
+  authHeaders,
+  inviteAndJoin,
+  upgradePlan,
+} from './helpers.js';
 
 let app;
 beforeAll(async () => {
@@ -13,9 +21,13 @@ afterAll(stopTestDb);
 beforeEach(clearDb);
 
 // Build one workspace with a member in each of the 5 roles.
+// Phase 6 §6.6: 5 seats exceed the free plan's 3, so the fixture
+// workspace runs on the growth plan (10 seats) — the seat limit itself
+// is proven by apps/server/tests/billing.test.js.
 async function seedRoles() {
   const owner = await makeOwner(app, { workspaceName: 'Perm Shop' });
   const ws = owner.workspace.id;
+  await upgradePlan(app, owner, ws, 'growth');
   const admin = await inviteAndJoin(app, owner, ws, { email: 'admin@example.ma', role: 'admin' });
   const manager = await inviteAndJoin(app, owner, ws, { email: 'manager@example.ma', role: 'manager' });
   const operator = await inviteAndJoin(app, owner, ws, { email: 'operator@example.ma', role: 'operator' });

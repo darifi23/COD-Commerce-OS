@@ -22,6 +22,17 @@ export { computeOrderProfit, loadFinanceSettings };
 
 const OVERDUE_DAYS = 7;
 
+// Bare YYYY-MM-DD end dates are INCLUSIVE (end of day), matching
+// shipmentsService and the reconciliation summary below — a range ending
+// today must include today's rows. `new Date('2026-12-10')` is midnight,
+// so a plain $lte on it excluded the whole end day (Phase 6 E2E finding:
+// the Reconciliation unsettled list hid today's delivered orders).
+function endOfDayInclusive(value) {
+  const end = new Date(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) end.setUTCHours(23, 59, 59, 999);
+  return end;
+}
+
 function ledgerTypeForExpense(type) {
   if (type === 'advertising') return 'advertising_cost';
   if (type === 'fees') return 'fee';
@@ -96,7 +107,13 @@ export async function updateFinanceSettings(workspaceId, actor, patch, meta = {}
   const before = publicFinanceSettings(ws);
   if (patch.adsAllocation !== undefined) ws.settings.adsAllocation = patch.adsAllocation;
   const f = ws.settings.finance ?? {};
-  for (const key of ['packagingMinor', 'outboundShippingMinor', 'returnShippingMinor', 'feeFlatMinor', 'feePercentageBps']) {
+  for (const key of [
+    'packagingMinor',
+    'outboundShippingMinor',
+    'returnShippingMinor',
+    'feeFlatMinor',
+    'feePercentageBps',
+  ]) {
     if (patch[key] !== undefined) f[key] = patch[key];
   }
   ws.settings.finance = f;
@@ -127,7 +144,7 @@ export async function listExpenses(workspaceId, query = {}) {
   if (query.startDate || query.endDate) {
     filter.date = {};
     if (query.startDate) filter.date.$gte = new Date(query.startDate);
-    if (query.endDate) filter.date.$lte = new Date(query.endDate);
+    if (query.endDate) filter.date.$lte = endOfDayInclusive(query.endDate);
   }
   const [items, total] = await Promise.all([
     Expense.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -140,9 +157,11 @@ export async function createExpense(workspaceId, actor, data, meta = {}) {
   const type = data.type || data.category;
   const amountMinor = data.amountMinor ?? data.amount;
   if (data.currency && data.currency !== 'MAD') {
-    throw ApiError.unprocessable('Only MAD is supported — a non-MAD amount without a conversion rate is rejected', 'UNPROCESSABLE', [
-      { field: 'currency', message: 'Only MAD is supported in this phase' },
-    ]);
+    throw ApiError.unprocessable(
+      'Only MAD is supported — a non-MAD amount without a conversion rate is rejected',
+      'UNPROCESSABLE',
+      [{ field: 'currency', message: 'Only MAD is supported in this phase' }],
+    );
   }
   const expense = await Expense.create({
     workspaceId,
@@ -194,7 +213,12 @@ export async function updateExpense(workspaceId, actor, expenseId, patch, meta =
   const typeChanged = patch.type !== undefined && patch.type !== expense.type;
   if (amountChanged || typeChanged) {
     // Original preserved via a reversal ledger entry, not overwritten (§10.1).
-    await reverseExpenseLedger({ workspaceId, expense, actorId: actor?.id, note: 'Expense edited — reversal of original' });
+    await reverseExpenseLedger({
+      workspaceId,
+      expense,
+      actorId: actor?.id,
+      note: 'Expense edited — reversal of original',
+    });
   }
   if (patch.type !== undefined) expense.type = patch.type;
   if (patch.category !== undefined) expense.category = patch.category;
@@ -260,7 +284,7 @@ export async function listLedger(workspaceId, query = {}) {
   if (query.startDate || query.endDate) {
     filter.date = {};
     if (query.startDate) filter.date.$gte = new Date(query.startDate);
-    if (query.endDate) filter.date.$lte = new Date(query.endDate);
+    if (query.endDate) filter.date.$lte = endOfDayInclusive(query.endDate);
   }
   const [items, total] = await Promise.all([
     LedgerEntry.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -280,7 +304,7 @@ export async function listPayouts(workspaceId, query = {}) {
   if (query.startDate || query.endDate) {
     filter.payoutDate = {};
     if (query.startDate) filter.payoutDate.$gte = new Date(query.startDate);
-    if (query.endDate) filter.payoutDate.$lte = new Date(query.endDate);
+    if (query.endDate) filter.payoutDate.$lte = endOfDayInclusive(query.endDate);
   }
   const [items, total] = await Promise.all([
     CarrierPayout.find(filter).sort({ payoutDate: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -324,14 +348,18 @@ async function settleAllocations({ workspaceId, actor, payout, allocations }) {
 export async function createPayout(workspaceId, actor, data, meta = {}) {
   const amountMinor = data.amountMinor ?? data.totalAmount;
   if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
-    throw ApiError.unprocessable('Payout amount must be a positive integer number of centimes', 'UNPROCESSABLE', [
-      { field: 'amountMinor', message: 'Payout amount must be a positive integer' },
-    ]);
+    throw ApiError.unprocessable(
+      'Payout amount must be a positive integer number of centimes',
+      'UNPROCESSABLE',
+      [{ field: 'amountMinor', message: 'Payout amount must be a positive integer' }],
+    );
   }
   if (data.currency && data.currency !== 'MAD') {
-    throw ApiError.unprocessable('Only MAD is supported — a non-MAD amount without a conversion rate is rejected', 'UNPROCESSABLE', [
-      { field: 'currency', message: 'Only MAD is supported in this phase' },
-    ]);
+    throw ApiError.unprocessable(
+      'Only MAD is supported — a non-MAD amount without a conversion rate is rejected',
+      'UNPROCESSABLE',
+      [{ field: 'currency', message: 'Only MAD is supported in this phase' }],
+    );
   }
   const allocations = data.allocations || [];
   if (!Array.isArray(allocations) || allocations.length === 0) {
@@ -511,7 +539,11 @@ export async function getReconciliationSummary(workspaceId, query = {}) {
       filter.createdAt.$lte = end;
     }
   }
-  const orders = await Order.find(filter).select('status paymentStatus codAmountMinor expectedCodMinor deliveredCodMinor settledMinor carrierId deliveredAt orderNumber').lean();
+  const orders = await Order.find(filter)
+    .select(
+      'status paymentStatus codAmountMinor expectedCodMinor deliveredCodMinor settledMinor carrierId deliveredAt orderNumber',
+    )
+    .lean();
   const delivered = orders.filter((o) => o.status === 'delivered');
   const expectedCodMinor = orders
     .filter((o) => o.status !== 'cancelled')
@@ -521,13 +553,25 @@ export async function getReconciliationSummary(workspaceId, query = {}) {
   const outstandingMinor = deliveredCodMinor - settledMinor;
   const overdueCutoff = new Date(Date.now() - OVERDUE_DAYS * 24 * 60 * 60 * 1000);
   const overdueMinor = delivered
-    .filter((o) => (o.settledMinor ?? 0) < (o.deliveredCodMinor ?? 0) && o.deliveredAt && new Date(o.deliveredAt) < overdueCutoff)
+    .filter(
+      (o) =>
+        (o.settledMinor ?? 0) < (o.deliveredCodMinor ?? 0) &&
+        o.deliveredAt &&
+        new Date(o.deliveredAt) < overdueCutoff,
+    )
     .reduce((s, o) => s + ((o.deliveredCodMinor ?? 0) - (o.settledMinor ?? 0)), 0);
   const byCarrierMap = new Map();
   for (const o of delivered) {
     const key = o.carrierId ? String(o.carrierId) : 'unassigned';
     if (!byCarrierMap.has(key)) {
-      byCarrierMap.set(key, { carrierId: o.carrierId ? String(o.carrierId) : null, carrierName: null, expectedCodMinor: 0, deliveredCodMinor: 0, settledMinor: 0, outstandingMinor: 0 });
+      byCarrierMap.set(key, {
+        carrierId: o.carrierId ? String(o.carrierId) : null,
+        carrierName: null,
+        expectedCodMinor: 0,
+        deliveredCodMinor: 0,
+        settledMinor: 0,
+        outstandingMinor: 0,
+      });
     }
     const g = byCarrierMap.get(key);
     g.expectedCodMinor += o.expectedCodMinor ?? o.codAmountMinor ?? 0;
@@ -537,13 +581,19 @@ export async function getReconciliationSummary(workspaceId, query = {}) {
   }
   // Carrier names come from payouts (no Carrier model in Phase 3).
   const payouts = await CarrierPayout.find({ workspaceId }).select('carrierName carrierId').lean();
-  const nameByCarrierId = new Map(payouts.filter((p) => p.carrierId).map((p) => [String(p.carrierId), p.carrierName]));
+  const nameByCarrierId = new Map(
+    payouts.filter((p) => p.carrierId).map((p) => [String(p.carrierId), p.carrierName]),
+  );
   for (const g of byCarrierMap.values()) {
     if (g.carrierId && nameByCarrierId.has(g.carrierId)) g.carrierName = nameByCarrierId.get(g.carrierId);
   }
   const exceptions = buildExceptions(orders, overdueCutoff);
   return {
-    period: { startDate: query.startDate ?? null, endDate: query.endDate ?? null, timezone: 'Africa/Casablanca' },
+    period: {
+      startDate: query.startDate ?? null,
+      endDate: query.endDate ?? null,
+      timezone: 'Africa/Casablanca',
+    },
     currency: 'MAD',
     expectedCodMinor,
     deliveredCodMinor,
@@ -563,11 +613,32 @@ function buildExceptions(orders, overdueCutoff) {
     const delivered = o.deliveredCodMinor ?? 0;
     const settled = o.settledMinor ?? 0;
     if (settled > delivered) {
-      exceptions.push({ type: 'over_paid', orderId: String(o._id), orderNumber: o.orderNumber, expected: delivered, settled, reason: `Settled ${settled - delivered} more than delivered COD` });
+      exceptions.push({
+        type: 'over_paid',
+        orderId: String(o._id),
+        orderNumber: o.orderNumber,
+        expected: delivered,
+        settled,
+        reason: `Settled ${settled - delivered} more than delivered COD`,
+      });
     } else if (settled > 0 && settled < delivered) {
-      exceptions.push({ type: 'short_paid', orderId: String(o._id), orderNumber: o.orderNumber, expected: delivered, settled, reason: `Settled ${delivered - settled} less than delivered COD` });
+      exceptions.push({
+        type: 'short_paid',
+        orderId: String(o._id),
+        orderNumber: o.orderNumber,
+        expected: delivered,
+        settled,
+        reason: `Settled ${delivered - settled} less than delivered COD`,
+      });
     } else if (settled === 0 && delivered > 0 && o.deliveredAt && new Date(o.deliveredAt) < overdueCutoff) {
-      exceptions.push({ type: 'overdue_unsettled', orderId: String(o._id), orderNumber: o.orderNumber, expected: delivered, settled, reason: `Delivered COD unsettled for more than ${OVERDUE_DAYS} days` });
+      exceptions.push({
+        type: 'overdue_unsettled',
+        orderId: String(o._id),
+        orderNumber: o.orderNumber,
+        expected: delivered,
+        settled,
+        reason: `Delivered COD unsettled for more than ${OVERDUE_DAYS} days`,
+      });
     }
   }
   return exceptions;
@@ -582,7 +653,14 @@ export async function getReconciliationExceptions(workspaceId, query = {}) {
   for (const p of unmatched) {
     for (const line of p.lines) {
       if (line.status !== 'matched') {
-        extra.push({ type: 'unmatched_payout_line', orderId: String(line.orderId), orderNumber: line.orderNumber, expected: line.expectedMinor, settled: line.receivedMinor, reason: `Payout ${p.payoutReference} line status: ${line.status}` });
+        extra.push({
+          type: 'unmatched_payout_line',
+          orderId: String(line.orderId),
+          orderNumber: line.orderNumber,
+          expected: line.expectedMinor,
+          settled: line.receivedMinor,
+          reason: `Payout ${p.payoutReference} line status: ${line.status}`,
+        });
       }
     }
   }

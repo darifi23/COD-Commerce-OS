@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-10 (Phase 5 complete, exit gate PARTIAL — mock E2E green, live provider E2E blocked; Phase 6 not started).
+> Last updated: 2026-12-10 (Phase 6 tasks 6.5–6.8 done by the docs/billing/pilot worker; tasks 6.1–6.4 are parallel work in progress — see their rows).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -109,15 +109,15 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 6.1 Security review: SECURITY.md checklist, dependency audit, secret scan, IDOR/injection checks | Not started | Security Engineer | Depends on Phase 5 gate |
-| 6.2 Performance testing: 10k+ orders, dashboard timing, indexes, N+1 review | Not started | Backend Engineer + QA Engineer | |
-| 6.3 E2E testing (Playwright): critical journeys on staging | Not started | QA Engineer | Depends on 6.2 |
-| 6.4 Data export + deletion workflows (PDPA Law 09-08) | Not started | Backend Engineer | |
-| 6.5 Documentation completion: all docs current, API docs match real API, runbook | Not started | Architect | |
-| 6.6 Billing/subscriptions: Subscription model, plan limits enforced in backend | Not started | Backend Engineer | Only after core proven |
-| 6.7 Pilot merchants: 2–3 real Moroccan COD merchants, feedback + fix cycle | Not started | Product Designer + Full-Stack Engineer | Needs recruited pilots |
-| 6.8 Launch readiness: go / no-go decision with the user | Not started | Architect | Gate — user's decision |
-| Phase 6 exit gate: user go/no-go | Not started | Architect | Beta is not launched until user says so |
+| 6.1 Security review: SECURITY.md checklist, dependency audit, secret scan, IDOR/injection checks | Done | Security Engineer | docs/SECURITY_REVIEW.md + tests/security-review.test.js 22/22. 3 High fixed + proven by tests (F1 logout/revoke didn't kill access token; F2 unsigned webhooks accepted in any env — now fail-closed in prod; F3 .env.example JWT placeholders passed length check — now rejected at startup). Open: O1 no professional pentest, O6 npm audit unverifiable in this VM (registry 403 policy_denied), O2/O3/O4/O5/O7 low/medium. One pre-existing auth test updated (stronger assertion, not weakened) |
+| 6.2 Performance testing: 10k+ orders, dashboard timing, indexes, N+1 review | Done | Backend Engineer + QA Engineer | docs/PERFORMANCE.md + scripts/perf-10k.mjs. 10,500 orders measured: dashboard 2,908 → 883 ms after fixing 5× profit-report recompute; orders list 35 ms; profit report 575 ms; 14 Order / 6 Customer / 5 Expense indexes verified; N+1 none found. format:check fixed on the 14 pre-existing Phase 2–3 files |
+| 6.3 E2E testing (Playwright): critical journeys on staging | Done (local staging) | QA Engineer | e2e/ Playwright 4/4 pass on local staging (real server + client build, throwaway mongod). Journey verified to the centime (delivered 49800, settled 49800, gross = net = 28800). Bugs fixed: all client forms broken (Input refs not forwarded), dashboard AI-panel workspace race, end-date-exclusive filters. Caveat: local staging, not hosted staging |
+| 6.4 Data export + deletion workflows (PDPA Law 09-08) | Done | Backend Engineer | routes/services/validation pdpa + tests/pdpa.test.js 8/8 + docs/PDPA_DATA.md. Export (JSON + CSV, secrets never exported), workspace + account deletion with anonymised audit retained 90 days. API-only, no Settings UI yet; 90-day purge is a documented ops job, not automated |
+| 6.5 Documentation completion: all docs current, API docs match real API, runbook | Done | Architect | API docs drift fixed (§1.6 idempotency-key, §1.7 rate limits, §2 revoke-all, §3 AI/consent codes, §12.3 stores webhook + §13 files/upload marked not implemented, §12.5 billing rewritten, §18 Phase 6 notes); DATABASE_SCHEMA §20 corrected + §24 PilotFeedback (old §24–§26 → §25–§27); SYSTEM_ARCHITECTURE billing/webhook rows; PRODUCT_REQUIREMENTS §12.5 marked done; README status rewritten; new docs/DEPLOYMENT_RUNBOOK.md; .env.example billing + AI comments fixed |
+| 6.6 Billing/subscriptions: Subscription model, plan limits enforced in backend | Done | Backend Engineer | Subscription model + billingService (provisional plans, provider 'manual', no prices, no payment collected) + /api/v1/billing + Billing page (/billing, real data, Owner/Admin) + pilot-feedback API. Limits enforced in services for orders/seats/AI — proven by 17 new tests in tests/billing.test.js (over-limit order 403 incl. real free limit 100 blocking the 101st, invite 403, AI 429; downgrade keeps data). Bug found by full-suite run 1 (2026-12-10): seat-limit check ran before duplicate checks, so a duplicate invite returned 403 instead of 409 — FIXED (duplicate/self checks first, limit second); workspaces 17/17 after fix. Known gap: WhatsApp/store limit checks implemented + unit-tested but NOT wired into send/store-create paths (pre-launch) |
+| 6.7 Pilot merchants: 2–3 real Moroccan COD merchants, feedback + fix cycle | Blocked (preparation done) | Product Designer + Full-Stack Engineer | Preparation done: docs/PILOT_ONBOARDING.md (checklist, merchant needs, staging steps, test script, feedback loop) + in-app feedback form on Billing page wired to POST /api/v1/pilot-feedback (stored per workspace, Owner/Admin triage) + staging-ready build note. BLOCKER: no merchants recruited — recruitment is Waha's decision, agents cannot invent merchants. No pilot has run, no feedback exists |
+| 6.8 Launch readiness: go / no-go decision with the user | Done (report) — decision open | Architect | docs/LAUNCH_READINESS.md written: per-criterion evidence, open blockers, known limitations, GO/NO-GO section left blank for Waha. Product is NOT launched and no go/no-go was decided by any agent |
+| Phase 6 exit gate: user go/no-go | Partial — all verifiable criteria green | Architect | Coordinator final gate run 2026-12-10: server 292/292 (29 files, sequential, exit 0), Playwright 4/4 re-run, server lint + format clean, client build + lint clean. PARTIAL because pilot merchants (0 recruited), hosted staging (does not exist), live AI/carrier/WhatsApp E2E, billing provider, and Waha's go/no-go are all still BLOCKED on Waha. Beta is not launched until user says so |
 
 ## Backlog / deferred (not in any phase yet)
 

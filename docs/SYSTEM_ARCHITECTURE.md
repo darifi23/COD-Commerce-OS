@@ -216,7 +216,7 @@ not a style nit: they are what turn a monolith into a big ball of mud.
 | **integrations** | `Integrations` | `connect, disconnect, listIntegrations, testConnection, handleWebhook(provider)` | adapters (§5); never stores plaintext secrets — see §6.5 |
 | **automation** | `AutomationRules`, `AutomationRuns` | `createRule, evaluateTrigger, runAction, listRuns` | orders, customers, jobs (§10) |
 | **ai-gateway** | `AIUsage` | `complete(prompt, context)`, `suggestReply`, `summarise`, `explainProfit` | integrations (provider keys via `Integrations`, never env-only in prod) |
-| **billing** | `Subscriptions` | `currentPlan, checkLimit, startCheckout, handleBillingWebhook` | workspaces |
+| **billing** | `Subscriptions` | `getSubscription, listPlans, changePlan (manual), getUsage, checkOrderLimit, checkTeamLimit, checkAiCallLimit, checkWhatsappLimit, checkStoreLimit` — **no `startCheckout` / `handleBillingWebhook`**: no billing provider is connected in Phase 6 (provider `'manual'`, no payment collected) | workspaces |
 | **audit** | `AuditLogs` | `log(actor, workspaceId, action, entity, before, after)` — called by services, never by routes directly | — |
 
 **Rules for every module:**
@@ -440,6 +440,7 @@ and is never used to authorise tenant data access.
 | Capability | Owner | Admin | Manager | Operator | Viewer |
 |---|---|---|---|---|---|
 | Manage workspace, billing, subscription | ✓ | — | — | — | — |
+| Read billing / subscription + usage | ✓ | ✓ | — | — | — |
 | Manage team (invite, roles, remove) | ✓ | ✓ | — | — | — |
 | Manage stores, integrations, finance settings | ✓ | ✓ | — | — | — |
 | Create / edit products, stock | ✓ | ✓ | ✓ | — | — |
@@ -648,8 +649,8 @@ visible on the Finance page at all times.
 ```
 /api/v1/auth/*  /workspaces/*  /stores/*  /orders/*  /customers/*  /products/*
 /shipments/*  /carriers/*  /returns/*  /finance/*  /expenses/*  /payouts/*
-/automation/*  /integrations/*  /ai/*  /team/*  /settings/*  /billing/*
-/webhooks/carriers/:provider  /webhooks/ecommerce/:provider  /webhooks/whatsapp  /webhooks/billing
+/automation/*  /integrations/*  /ai/*  /team/*  /settings/*  /billing/*  /pilot-feedback/*
+/webhooks/carriers/:provider  /webhooks/whatsapp  /webhooks/meta-capi (501 stub)
 ```
 
 Webhooks are **not** under `/api/v1/auth` — they authenticate by signature, not
@@ -822,8 +823,11 @@ the merchant works from a phone.
   multiple), `SECRETS_ENCRYPTION_KEY`.
 - Optional / phase-gated: `REDIS_URL` + `QUEUE_DRIVER`, `S3_*`, `WHATSAPP_*`,
   `META_*`, `AI_PROVIDER` + provider keys (prefer `Integrations` storage in
-  prod — env keys are the bootstrap/fallback), `EMAIL_*`, `STRIPE_*` (billing,
-  Phase 6). Every optional var is documented in `.env.example` with its phase.
+  prod — env keys are the bootstrap/fallback), `EMAIL_*`. **No `STRIPE_*`
+  or other billing-provider vars exist in Phase 6** — no billing provider
+  has been chosen and plan changes are manual (`provider: 'manual'`);
+  add provider vars only when a provider is actually connected.
+  Every optional var is documented in `.env.example` with its phase.
 - **No production secrets in the repo, in code, or in docs.** Ever.
 
 ### 12.2 Deployment topology (MVP — low cost)
@@ -909,7 +913,11 @@ Everything else has a safe default recorded above.
 3. **WhatsApp:** is there an existing WhatsApp Business / Meta app, or is that
    created in Phase 4? *Not* blocking Phase 1–3.
 4. **Billing provider (Phase 6):** Stripe, or Moroccan payment provider?
-   *Not* blocking Phase 1–5.
+   *Not* blocking Phase 1–5. **Still open at the end of Phase 6:**
+   plan limits are enforced and plan changes are manual
+   (`provider: 'manual'`); no provider, no prices, no checkout, no
+   billing webhook exist yet. Choosing one is Waha's decision — see
+   `docs/LAUNCH_READINESS.md`.
 5. **Session model:** confirm rotating refresh tokens (§6.1) over KDP's single
    7-day JWT. Default: rotating refresh.
 

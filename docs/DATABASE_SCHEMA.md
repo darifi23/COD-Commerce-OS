@@ -968,12 +968,13 @@ The workspace's billing plan. One active row per workspace (history kept).
 | `status` | String, enum `['trialing','active','past_due','cancelled','expired']` | required, default `'trialing'` | |
 | `trialEndsAt` | Date | optional | |
 | `currentPeriodStart` / `currentPeriodEnd` | Date | optional | |
-| `limits` | subdocument (see below) | — | **Enforced in services** (not just displayed). Hitting a limit returns `SUBSCRIPTION_LIMIT_EXCEEDED` (`403`) with the upgrade path |
+| `limits` | subdocument (see below) | — | **Enforced in services** (not just displayed). Hitting a limit returns `SUBSCRIPTION_LIMIT` (`403`, API docs §3) with the upgrade path; the AI plan limit returns `429 AI_LIMIT_EXCEEDED` (same code as the gateway's own caps, §22) |
 | `limits.maxOrdersPerMonth` | Number (integer) | default `100` (free) | |
-| `limits.maxTeamMembers` | Number (integer) | default `3` (free) | |
+| `limits.maxTeamMembers` | Number (integer) | default `3` (free) | Seats in use = active members + pending invitations |
 | `limits.maxStores` | Number (integer) | default `1` (free) | |
 | `limits.maxAiCallsPerMonth` | Number (integer) | default `0` (free) | `0` = AI disabled on free |
 | `limits.maxWhatsappMessagesPerMonth` | Number (integer) | default `0` (free) | |
+| `provider` | String, enum `['manual']` | required, default `'manual'` | **Phase 6:** placeholder provider interface — no billing provider chosen, no payment collected. A real provider id must never appear here until that provider is actually connected |
 | `externalCustomerId` | String | optional | Billing-provider customer ID (Stripe / Moroccan provider — Phase 6 choice, see §16 companion doc Q4) |
 | `externalSubscriptionId` | String | optional | |
 
@@ -986,6 +987,18 @@ in `AIUsage` (§22) and in monthly aggregation queries for orders/messages —
 no separate counters collection in the MVP (a counter that drifts from reality
 is worse than a query that is always right; caching is a Phase 5 optimisation
 with a reconciliation job).
+
+**Phase 6 implementation (2026-12-10, §6.6):** the model is implemented
+(`apps/server/src/models/Subscription.js`) with plan definitions in
+`services/billingService.js` (free 100/3/1/0/0; starter 500/5/3/100/500;
+growth 2000/10/5/500/2000; scale 10000/25/10/2000/10000 — provisional,
+prices unset, `priceMinor: null`). Enforcement is in the services:
+`ordersService.createOrder` (orders), `workspaceService.inviteMember`
+(seats), `ai/gateway.complete` (AI calls). A plan change creates a new
+row and cancels the old one (history kept); a downgrade never deletes
+data. `checkWhatsappLimit` / `checkStoreLimit` are implemented and
+unit-tested but NOT yet wired into the WhatsApp send / store-create
+paths — a disclosed pre-launch gap (see `docs/LAUNCH_READINESS.md`).
 
 ---
 
@@ -1095,9 +1108,32 @@ aggregation pipeline depends on it.
 
 ---
 
-## 24. Cross-cutting index & data summary
+## 24. PilotFeedback (Phase 6 §6.7)
 
-### 24.1 Index checklist (verify in Atlas after Phase 1 migration)
+Pilot-merchant feedback, stored per workspace. Rows exist only when a
+pilot merchant (or a team member on their behalf) actually submits the
+in-app form on the Billing page — nothing is seeded or invented.
+
+| Field | Type | Required / Default | Notes |
+|---|---|---|---|
+| `workspaceId` | ObjectId → `Workspace` | required | |
+| `submittedBy` | ObjectId → `User` | optional | |
+| `submittedByName` | String | optional | Denormalised for the triage list |
+| `category` | String, enum `['bug','feature','usability','pricing','other']` | required, default `'other'` | |
+| `rating` | Number, 1–5 | optional, default `null` | Null = no rating given |
+| `message` | String, maxlength 5000 | required | The feedback text |
+| `page` | String | optional | Which page the feedback is about (e.g. `/finance`) |
+| `status` | String, enum `['new','reviewed','resolved']` | required, default `'new'` | Triaged by Owner/Admin |
+| `reviewedBy` / `reviewedAt` | ObjectId → `User` / Date | default `null` | Set when triaged |
+
+**Indexes:** `{ workspaceId: 1, createdAt: -1 }`;
+`{ workspaceId: 1, status: 1, createdAt: -1 }`.
+
+---
+
+## 25. Cross-cutting index & data summary
+
+### 25.1 Index checklist (verify in Atlas after Phase 1 migration)
 
 | Collection | Must-have indexes (from the sections above) |
 |---|---|
@@ -1124,9 +1160,10 @@ aggregation pipeline depends on it.
 | Integrations | `{ workspaceId: 1, provider: 1 }` unique |
 | AIUsage | `{ workspaceId: 1, createdAt: -1 }` |
 | AuditLogs | `{ workspaceId: 1, createdAt: -1 }` |
+| PilotFeedback | `{ workspaceId: 1, createdAt: -1 }`; `{ workspaceId: 1, status: 1, createdAt: -1 }` |
 | *Supporting:* StockMovements, LedgerEntries, ImportJobs | See §6.1, §18.1, §8.4 |
 
-### 24.2 What is deliberately NOT in the schema (yet)
+### 25.2 What is deliberately NOT in the schema (yet)
 
 | Deferred | Why it waits | When it arrives |
 |---|---|---|
@@ -1139,7 +1176,7 @@ aggregation pipeline depends on it.
 
 ---
 
-## 25. Schema decisions & risks (the register)
+## 26. Schema decisions & risks (the register)
 
 | # | Decision | Risk if wrong | Mitigation |
 |---|---|---|---|
@@ -1156,10 +1193,10 @@ aggregation pipeline depends on it.
 
 ---
 
-## 26. Migration & seeding plan (Phase 1)
+## 27. Migration & seeding plan (Phase 1)
 
 1. **Migration script** (`apps/server/scripts/migrate.js`, idempotent, runnable
-   repeatedly): creates all collections and indexes from §24.1, with explicit
+   repeatedly): creates all collections and indexes from §25.1, with explicit
    index names; fails loudly on a duplicate-key conflict so a bad index is
    caught before deploy, not after.
 2. **Seed (development only):** one workspace (`BaloBali` demo), one store,
@@ -1482,3 +1519,24 @@ change log).
   in-process fallback); webhooks are accepted unverified when no
   secret is configured (dev-only fallback — production must set
   secrets); `format:check` fails on 14 pre-existing Phase 2–3 files.
+
+---
+
+## Appendix H — Phase 6 notes (2026-12-10)
+
+Tasks 6.5–6.8 (docs, billing, pilot, launch readiness). Security,
+performance, Playwright E2E and PDPA work are other workers' scope.
+
+- **§20 Subscriptions — implemented.** `provider: 'manual'` only; plan
+  definitions in `services/billingService.js` (provisional, prices
+  unset). Enforcement in `ordersService.createOrder`,
+  `workspaceService.inviteMember`, `ai/gateway.complete`. The
+  `SUBSCRIPTION_LIMIT_EXCEEDED` code in the old §20 text was corrected
+  to `SUBSCRIPTION_LIMIT` (403, API docs §3). New audit action
+  `billing.plan_changed` added to the AuditLog enum.
+- **§24 PilotFeedback — new collection** (model
+  `apps/server/src/models/PilotFeedback.js`, routes
+  `/api/v1/pilot-feedback`). Old §24–§26 renumbered to §25–§27.
+- **Sections renumbered:** old §24 (cross-cutting) → §25, old §25
+  (decisions register) → §26, old §26 (migration) → §27. The only
+  in-doc cross-reference (§27's "from §24.1") was updated to §25.1.

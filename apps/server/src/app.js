@@ -33,6 +33,9 @@ import jobsRoutes from './routes/v1/jobs.js';
 import automationRoutes from './routes/v1/automation.js';
 import returnsRoutes from './routes/v1/returns.js';
 import aiRoutes from './routes/v1/ai.js';
+import pdpaRoutes from './routes/v1/pdpa.js';
+import billingRoutes from './routes/v1/billing.js';
+import pilotFeedbackRoutes from './routes/v1/pilotFeedback.js';
 import webhooksRoutes from './routes/v1/webhooks.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import mongoose from 'mongoose';
@@ -101,6 +104,9 @@ export function createApp() {
   app.use('/api/v1/automation', automationRoutes);
   app.use('/api/v1/returns', returnsRoutes);
   app.use('/api/v1/ai', aiRoutes);
+  app.use('/api/v1/billing', billingRoutes);
+  app.use('/api/v1/pilot-feedback', pilotFeedbackRoutes);
+  app.use('/api/v1/pdpa', pdpaRoutes); // Phase 6.4: PDPA export + deletion
 
   app.use(notFoundHandler);
   app.use(errorHandler);

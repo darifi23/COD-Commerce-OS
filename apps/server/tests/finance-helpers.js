@@ -11,13 +11,25 @@ export function nextPhone() {
   return `06${String(10000000 + phoneCounter).padStart(8, '0')}`;
 }
 
-export async function makeDeliveredOrder(app, actor, workspaceId, { store, variants, qty = 1, variantIndex = 0, city = 'Casablanca' } = {}) {
+export async function makeDeliveredOrder(
+  app,
+  actor,
+  workspaceId,
+  { store, variants, qty = 1, variantIndex = 0, city = 'Casablanca' } = {},
+) {
   const order = await makeOrder(app, actor, workspaceId, {
     storeId: store.id,
     customer: { name: 'Fatima Zahra', phone: nextPhone(), city, address: '12 Rue Test' },
     items: [{ variantId: variants[variantIndex].id, quantity: qty }],
   });
-  for (const to of ['pending_confirmation', 'confirmed', 'ready_to_ship', 'shipped', 'in_transit', 'delivered']) {
+  for (const to of [
+    'pending_confirmation',
+    'confirmed',
+    'ready_to_ship',
+    'shipped',
+    'in_transit',
+    'delivered',
+  ]) {
     await transitionOrder(app, actor, workspaceId, order.id, to);
   }
   return Order.findById(order.id).lean();
@@ -52,7 +64,5 @@ export async function createPayout(app, actor, workspaceId, body) {
 }
 
 export function profitReport(app, actor, workspaceId, query = '') {
-  return request(app)
-    .get(`/api/v1/finance/profit${query}`)
-    .set(authHeaders(actor.cookies, workspaceId));
+  return request(app).get(`/api/v1/finance/profit${query}`).set(authHeaders(actor.cookies, workspaceId));
 }

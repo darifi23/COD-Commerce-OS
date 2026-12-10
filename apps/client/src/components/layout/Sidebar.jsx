@@ -21,6 +21,7 @@ const NAV_ITEMS = [
   { to: '/automation', key: 'nav.automation', icon: Workflow, minRole: 'manager' },
   { to: '/returns', key: 'nav.returns', icon: Undo2, minRole: 'manager' },
   { to: '/team', key: 'nav.team', icon: Users },
+  { to: '/billing', key: 'nav.billing', icon: Wallet, minRole: 'admin' },
   { to: '/settings', key: 'nav.settings', icon: Settings },
 ]
 

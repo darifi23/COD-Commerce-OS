@@ -94,6 +94,49 @@ export function publicInvitation(invitation, rawToken = undefined) {
   };
 }
 
+export function publicSubscription(sub, usage = null) {
+  if (!sub) return null;
+  const s = typeof sub.toObject === 'function' ? sub.toObject() : sub;
+  return {
+    id: String(s._id),
+    workspaceId: String(s.workspaceId),
+    plan: s.plan,
+    status: s.status,
+    trialEndsAt: s.trialEndsAt ?? null,
+    currentPeriodStart: s.currentPeriodStart ?? null,
+    currentPeriodEnd: s.currentPeriodEnd ?? null,
+    limits: s.limits ?? null,
+    // Placeholder billing provider — 'manual' only; no payment is
+    // collected and no price is set until Waha chooses a provider.
+    provider: s.provider ?? 'manual',
+    paymentConfigured: false,
+    priceMinor: null,
+    ...(usage ? { usage } : {}),
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+  };
+}
+
+export function publicPilotFeedback(row) {
+  if (!row) return null;
+  const f = typeof row.toObject === 'function' ? row.toObject() : row;
+  return {
+    id: String(f._id),
+    workspaceId: String(f.workspaceId),
+    submittedBy: f.submittedBy ? String(f.submittedBy) : null,
+    submittedByName: f.submittedByName ?? null,
+    category: f.category,
+    rating: f.rating ?? null,
+    message: f.message,
+    page: f.page ?? null,
+    status: f.status,
+    reviewedBy: f.reviewedBy ? String(f.reviewedBy) : null,
+    reviewedAt: f.reviewedAt ?? null,
+    createdAt: f.createdAt,
+    updatedAt: f.updatedAt,
+  };
+}
+
 export default { publicUser, publicWorkspace, publicMember, publicStore, publicSession, publicInvitation };
 
 // ---- Phase 2 serializers ----

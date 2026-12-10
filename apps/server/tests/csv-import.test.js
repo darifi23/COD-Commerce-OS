@@ -3,7 +3,15 @@
 // bad row is ever silently skipped or silently created.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startTestDb, stopTestDb, clearDb, makeOwner, authHeaders, inviteAndJoin } from './helpers.js';
+import {
+  startTestDb,
+  stopTestDb,
+  clearDb,
+  makeOwner,
+  authHeaders,
+  inviteAndJoin,
+  upgradePlan,
+} from './helpers.js';
 import { seedCatalog, makeProduct } from './phase2-helpers.js';
 
 let app;
@@ -183,6 +191,8 @@ describe('csv import', () => {
 
   it('1,000-row fixture: counts add up, errors capped at 50 in the job, per-row report present', async () => {
     const owner = await makeOwner(app);
+    // Phase 6 §6.6: 900 created orders exceed the free plan's 100/month.
+    await upgradePlan(app, owner, owner.workspace.id, 'scale');
     const { store } = await seedCatalog(app, owner, owner.workspace.id);
     const bulk = await makeProduct(app, owner, owner.workspace.id, {
       name: 'Bulk Abaya',

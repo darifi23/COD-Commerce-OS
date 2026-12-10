@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Phase 0 — API contract (not yet implemented) |
+| Status | Phases 1–6 implemented (see §15–§18 for per-phase implementation notes); §12.5 billing is Phase 6, manual provider only |
 | Version | 0.1.0 — API `v1` |
-| Date | 2026-12-09 |
+| Date | 2026-12-10 |
 | Base URL | `/api/v1` (production host to be set in `docs/DEPLOYMENT.md`, Phase 1) |
 | Repo | `darifi23/COD-Commerce-OS` (public, created 2026-12-09; Phase 0 work in `~/workspace/cod-commerce-os/`, not yet pushed) |
 | Companion doc | `docs/PRODUCT_REQUIREMENTS.md` — the product contract this API implements |
@@ -139,10 +139,11 @@ List response shape:
 
 ### 1.6 Idempotency
 
-- **Client idempotency:** `POST` endpoints that create resources accept
-  an optional `Idempotency-Key` header. Replaying the same key within
-  24 h returns the original response (same status + body) without
-  creating a second resource. Keys are scoped per workspace + user.
+- **Client idempotency:** **Not implemented in Phases 1–6.** The Phase 0
+  draft said `POST` endpoints accept an `Idempotency-Key` header; no
+  route or middleware reads it, so sending one is silently ignored and
+  replaying a create still creates a second resource. Do not rely on it
+  until it is built (it is not in any phase's scope yet).
 - **Webhook idempotency:** §12. Provider event IDs are stored and
   checked before processing; a duplicate delivery returns `200`
   with `{ "success": true, "data": { "duplicate": true } }` and creates
@@ -152,11 +153,16 @@ List response shape:
 
 ### 1.7 Rate limiting
 
-| Scope | Limit | Response |
+Implemented in `apps/server/src/middleware/rateLimit.js`; limits are
+env-tunable (`RATE_LIMIT_*` in `.env.example`). The defaults below are
+the implemented values — the Phase 0 draft's "300/min" and "5 failed
+attempts" were never the code.
+
+| Scope | Limit (default) | Response |
 |---|---|---|
-| Auth (`/auth/login`, `/auth/register`, `/auth/forgot-password`) | 5 failed attempts / email+IP / 15 min; 20 requests / IP / 15 min overall | `429 RATE_LIMITED`, `Retry-After` header |
-| Authenticated API (per user + workspace) | 300 requests / min | `429 RATE_LIMITED` |
-| Webhooks (per provider) | 600 requests / min | `429 RATE_LIMITED` |
+| Auth (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`) | 20 requests / IP+email / 15 min (`RATE_LIMIT_AUTH_MAX=20`, window 15 min; keyed by IP + login/reset email, so one attacker's failures do not lock out others sharing an IP) | `429 RATE_LIMITED`, `Retry-After` header |
+| Authenticated API (per IP) | 300 requests / 15 min (`RATE_LIMIT_API_MAX=300`, window 15 min) — **not** per minute | `429 RATE_LIMITED` |
+| Webhooks (per IP) | 600 requests / 1 min (`RATE_LIMIT_WEBHOOK_MAX=600`) | `429 RATE_LIMITED` |
 | CSV import / export | 5 concurrent jobs / workspace | `429` with `code: "IMPORT_LIMIT_REACHED"` |
 
 A `429` body uses the standard error envelope with
@@ -182,6 +188,7 @@ forgot-password (the workspace is created / resolved by the call).
 | GET | `/auth/sessions` | Auth | — | `{ sessions: [{ id, device, ip, createdAt, lastUsedAt, current }] }` | Lists the user's active sessions. |
 | DELETE | `/auth/sessions/:sessionId` | Auth | — | `{ "revoked": true }` | Revokes one session. |
 | DELETE | `/auth/sessions` | Auth | — | `{ "revokedCount": n }` | Revokes all sessions except the current one. |
+| POST | `/auth/revoke-all` | Auth | — | `{ "revokedCount": n }`, clears cookies | Revokes **all** sessions **including** the current one (task 1.4) — the caller is logged out everywhere. |
 
 **Example — register:**
 
@@ -219,6 +226,9 @@ forgot-password (the workspace is created / resolved by the call).
 | 409 | `INSUFFICIENT_STOCK` | Order qty exceeds available stock when stock enforcement is on |
 | 422 | `UNPROCESSABLE` | Semantically invalid but well-formed (e.g. client `codAmount` disagrees with server computation; cost missing on a variant being sold) |
 | 429 | `RATE_LIMITED` | §1.7; includes `Retry-After` |
+| 429 | `AI_LIMIT_EXCEEDED` | AI monthly call or cost cap reached (§12.4) or the plan's AI call limit reached (§12.5); a `limited` usage row is recorded |
+| 422 | `AI_DISABLED` | AI features are disabled for this workspace (§12.4) |
+| 422 | `CONSENT_REQUIRED` | WhatsApp send attempted without `granted` consent (§12.2) |
 | 429 | `IMPORT_LIMIT_REACHED` | Too many concurrent import/export jobs for the workspace |
 | 501 | `NOT_IMPLEMENTED` | A documented-but-not-yet-built capability (honest placeholder, never fake data) |
 | 502 | `PROVIDER_ERROR` | A third-party provider failed; body includes `provider` and a safe provider message, never credentials |
@@ -932,7 +942,7 @@ the provider's signature, verified before any processing. Rate-limited
 |---|---|---|---|---|---|
 | POST | `/webhooks/carriers/:carrierCode` | Carrier signature (provider-defined header) | Provider payload (**adapter-defined** — parsed by the carrier adapter) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | Verifies signature where the carrier supports it; unverifiable → `401`, logged, not processed. Updates `shippingStatus`/order `status` through the transition table; duplicate delivery (same carrier event id) → `duplicate: true`, no second OrderEvent. Unknown tracking number → `200` with `data.processed: false` + a logged warning (carriers retry on non-2xx; a `404` would cause a retry storm). |
 | POST | `/webhooks/whatsapp` | WhatsApp signature (`X-Hub-Signature-256`) | Meta webhook payload (**adapter-defined**) | `200` | Verifies signature; updates `Message.status` (`sent/delivered/read/failed`); handles opt-out replies by setting `whatsappOptIn: opted_out`. `GET /webhooks/whatsapp` handles the Meta verification challenge (`hub.mode=subscribe`, `hub.verify_token`) — the verify token is env-configured, never in code. |
-| POST | `/webhooks/stores/:storeId` | Store signature (provider-defined) | Provider payload (**adapter-defined**) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | YouCan/Shopify order webhooks; `externalOrderId` is the idempotency key; a failed mapping creates no partial order. |
+| POST | `/webhooks/stores/:storeId` | — | — | — | **Not implemented in Phases 1–6.** YouCan/Shopify order webhooks have no route (the draft's "adapter-defined" row described an intention, not code). A POST here is `404`. |
 | POST | `/webhooks/meta-capi` | — | — | `501 NOT_IMPLEMENTED` | Reserved. Returns honest `501` until the Meta Conversions API integration is built (PRD §12.2). |
 
 **Webhook security rules (all providers):**
@@ -983,17 +993,79 @@ Natural-language analytics is **not** an AI endpoint: it is `POST
 
 ### 12.5 Subscriptions and billing
 
-Base: `/api/v1/billing`. **Phase 6** for live payment; until then the
-endpoints return the configured plan honestly and mark payment as
-"not yet configured" (PRD §12.5).
+**Phase 6 §6.6 — implemented, manual provider only.** Base:
+`/api/v1/billing`. There is **no billing/payment provider**: no Stripe
+(or Moroccan provider) account, no keys, no checkout, no billing
+webhook, no card is ever charged. `provider` is the placeholder value
+`'manual'` — the workspace Owner changes the plan in the app (or asks
+an admin to), and no payment is collected. Every plan response carries
+`priceMinor: null` and `paymentConfigured: false`, and every plan is
+labelled `paymentStatus: 'payment_not_configured'`. **Do not present
+any plan as paid until a real provider is connected and prices are set
+by Waha.** Plan names and limits are **provisional**
+(`DATABASE_SCHEMA.md` §20); the free-plan numbers below come from
+that schema, the paid tiers are the same shape scaled up.
+
+**Roles:** billing reads are Owner/Admin (`billing:read`); plan
+changes are Owner-only (`billing:manage`) — changing the plan is a
+money decision. Plan changes are audited (`billing.plan_changed`) and
+create a NEW subscription row, cancelling the previous one (history is
+kept). A downgrade never deletes data: existing orders, members and
+stores stay readable; only new creates past the new plan's limits are
+blocked.
+
+**Limits are enforced in the services, never only in the UI** — a
+direct API call past a limit fails with the documented envelope:
+- Orders: `ordersService.createOrder` → `403 SUBSCRIPTION_LIMIT`
+  (covers direct creates, CSV imports and exchange replacement orders,
+  which all create through the same function).
+- Seats: `workspaceService.inviteMember` → `403 SUBSCRIPTION_LIMIT`
+  (seats in use = active members + pending invitations).
+- AI: `ai/gateway.complete` → `429 AI_LIMIT_EXCEEDED` (the plan's
+  monthly AI call limit is the outer bound, checked before the
+  workspace's own AI-settings caps; a `limited` usage row is recorded).
+- WhatsApp / stores: `billingService.checkWhatsappLimit` /
+  `checkStoreLimit` are implemented and unit-tested but **not yet wired**
+  into the send / store-create paths (see §18) — a known pre-launch gap.
+
+Usage is computed from the real collections for the current UTC
+calendar month (orders, members + pending invitations, stores, AIUsage
+rows, outbound Messages) — no counter collection that can drift.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/billing/subscription` | Owner, Admin | — | `{ subscription: { plan, status, currentPeriodEnd, limits, usage } }` | `limits`: `{ ordersPerMonth, seats, whatsappMessagesPerMonth, aiCallsPerMonth }`. |
-| GET | `/billing/plans` | Owner, Admin | — | `{ plans: [{ id, name, limits, price }] }` | Prices in centimes; a plan with no payment provider configured is labelled `payment_not_configured`. |
-| POST | `/billing/subscription/change-plan` | Owner | `{ planId }` | `{ subscription }` | Downgrade never deletes data; the workspace falls back to the new plan's limits. Payment collection is provider-dependent (Phase 6). |
-| GET | `/billing/usage` | Owner, Admin | `?startDate&endDate` | `{ usage: { orders, seats, whatsappMessages, aiCalls } }` | Current-period usage vs limits. |
+| GET | `/billing/subscription` | Owner, Admin | — | `{ subscription: { id, workspaceId, plan, status, trialEndsAt, currentPeriodStart, currentPeriodEnd, limits, provider: "manual", paymentConfigured: false, priceMinor: null, usage } }` | Auto-creates the free plan on first read. `usage`: `{ month, orders, seats, members, pendingInvites, stores, aiCalls, whatsappMessages }` for the current month. `currentPeriodStart/End` are the current UTC calendar month. |
+| GET | `/billing/plans` | Owner, Admin | — | `{ plans: [{ id, name, priceMinor: null, currency: "MAD", paymentConfigured: false, paymentStatus: "payment_not_configured", limits }] }` | Provisional limits: free 100 orders / 3 seats / 1 store / 0 AI / 0 WhatsApp per month; starter 500 / 5 / 3 / 100 / 500; growth 2000 / 10 / 5 / 500 / 2000; scale 10000 / 25 / 10 / 2000 / 10000. |
+| POST | `/billing/subscription/change-plan` | **Owner** | `{ planId }` (`free, starter, growth, scale`) | `{ subscription }` | Manual plan change, no payment collected. Same-plan call is a no-op (200, no duplicate row). Downgrade never deletes data. |
+| GET | `/billing/usage` | Owner, Admin | `?startDate&endDate` (YYYY-MM-DD, optional) | `{ usage: { orders, seats, stores, whatsappMessages, aiCalls, period }, limits, plan }` | Without dates: the current month. With dates: orders/AI/WhatsApp counted inside the range; seats/stores are always the current point-in-time counts. |
 | GET | `/billing/invoices` | Owner, Admin | `?page&limit` | `{ invoices: [] }` | Empty until a billing provider is connected; returns `[]` honestly, not fake invoices. |
+
+**Subscription resource shape:**
+
+```json
+{ "id": "sub_01…", "workspaceId": "ws_01…", "plan": "free",
+  "status": "trialing", "trialEndsAt": null,
+  "currentPeriodStart": "2026-12-01T00:00:00.000Z",
+  "currentPeriodEnd": "2027-01-01T00:00:00.000Z",
+  "limits": { "maxOrdersPerMonth": 100, "maxTeamMembers": 3,
+    "maxStores": 1, "maxAiCallsPerMonth": 0,
+    "maxWhatsappMessagesPerMonth": 0 },
+  "provider": "manual", "paymentConfigured": false, "priceMinor": null,
+  "usage": { "month": "2026-12", "orders": 12, "seats": 2,
+    "members": 2, "pendingInvites": 0, "stores": 1, "aiCalls": 0,
+    "whatsappMessages": 0 },
+  "createdAt": "2026-12-10T10:00:00.000Z" }
+```
+
+**Pilot feedback** (Phase 6 §6.7) — base `/api/v1/pilot-feedback`.
+Real submissions only; nothing is seeded or invented.
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| POST | `/pilot-feedback` | Member (any role) | `{ category?, rating?, message, page? }` — `category` ∈ `bug, feature, usability, pricing, other`; `rating` 1–5 or null | `{ feedback }` (`201`) | `message` required (max 5000 chars). Stored per workspace with the submitter. |
+| GET | `/pilot-feedback` | Owner, Admin | `?page&limit&status&category` | `{ feedback: [...] }`, `meta` | `status` ∈ `new, reviewed, resolved`. |
+| GET | `/pilot-feedback/:id` | Owner, Admin | — | `{ feedback }` | Workspace-scoped; another workspace's row is `404`. |
+| PATCH | `/pilot-feedback/:id` | Owner, Admin | `{ status }` | `{ feedback }` | Triage; sets `reviewedBy`/`reviewedAt`. |
 
 ### 12.6 Audit logs and settings
 
@@ -1011,7 +1083,7 @@ endpoints return the configured plan honestly and mark payment as
 |---|---|---|---|---|
 | GET | `/health` | Public | `{ "success": true, "data": { "status": "ok", "version": "0.1.0", "db": "connected" } }` | Liveness only; no internal detail. |
 | GET | `/version` | Public | `{ "success": true, "data": { "apiVersion": "v1", "version": "0.1.0" } }` | |
-| POST | `/files/upload` | Manager+ | Multipart `file` + `{ purpose: "receipt" \| "label" \| "csv" }` | `{ file: { id, url, purpose } }` | S3-compatible storage; files are workspace-scoped; `url` is a short-lived signed URL. Max 10 MB; allowed types per purpose. |
+| POST | `/files/upload` | — | — | — | **Not implemented in Phases 1–6.** No file-upload route exists (no S3-compatible storage is configured); a POST here is `404`. Receipt/label uploads are not in any phase's scope yet. |
 
 ---
 
@@ -1247,7 +1319,6 @@ mongodb-memory-server.
 ## 17. Phase 5 implementation notes (2026-12-10)
 
 What Phase 5 actually built, where it differs from the Phase 0 draft above.
-
 - **Automation (§12.1):** implemented triggers are `order_created,
   order_status_changed, order_delivered, order_no_answer,
   order_returned, order_high_value` (the draft's `order_confirmed,
@@ -1316,3 +1387,56 @@ What Phase 5 actually built, where it differs from the Phase 0 draft above.
   failure) so early requests cannot land before unique indexes exist.
   The test itself was not changed. Full suite after the fix: **243/243
   (25 files)**.
+
+---
+
+## 18. Phase 6 implementation notes — docs, billing, pilot (2026-12-10)
+
+Tasks 6.5–6.8 only (security review, performance, Playwright E2E and
+PDPA export/deletion are other workers' scope in Phase 6).
+
+### 18.1 Reconciliation drift fixed in this pass (docs were wrong, code was right)
+
+- **§1.6 — client `Idempotency-Key` does not exist.** No route or
+  middleware reads it; replaying a create still creates a second
+  resource. Only webhook idempotency (provider event IDs) and import
+  idempotency (`externalOrderId`) are real.
+- **§1.7 — rate limits were the draft's numbers, not the code's.**
+  Implemented defaults: auth 20 requests / IP+email / 15 min (not "5
+  failed attempts"); authenticated API 300 requests / **15 min** (not
+  per minute); webhooks 600 / 1 min. All env-tunable (`RATE_LIMIT_*`).
+- **§2 — `POST /auth/revoke-all` was missing from the table.** It
+  exists (task 1.4): revokes ALL sessions including the current one,
+  returns `{ revokedCount }`, clears cookies.
+- **§3 — error codes missing from the table:** `AI_LIMIT_EXCEEDED`
+  (429), `AI_DISABLED` (422), `CONSENT_REQUIRED` (422) are now listed.
+- **§12.3 — `POST /webhooks/stores/:storeId` does not exist.** The
+  draft row described an intention; a POST there is `404`. YouCan /
+  Shopify order webhooks are not built.
+- **§13 — `POST /files/upload` does not exist.** No route, no
+  S3-compatible storage configured; a POST there is `404`.
+
+### 18.2 Billing (§12.5)
+
+Implemented per the rewritten §12.5: `Subscription` model
+(`DATABASE_SCHEMA.md` §20), `services/billingService.js` (plan
+definitions, usage, enforcement), `routes/v1/billing.js`, Billing page
+(`apps/client/src/pages/Billing.jsx`, route `/billing`, Owner/Admin
+nav). Limits enforced in services for orders, seats and AI — proven
+by `tests/billing.test.js` (over-limit order create / member invite /
+AI call). **WhatsApp and store limit checks exist as tested service
+functions but are NOT wired into the send / store-create paths** —
+a disclosed pre-launch gap (see `docs/LAUNCH_READINESS.md`).
+
+### 18.3 Pilot feedback (§12.5, §6.7)
+
+`POST/GET/PATCH /api/v1/pilot-feedback` + `PilotFeedback` model +
+in-app form on the Billing page. Real submissions only; nothing is
+seeded. Pilot recruitment itself is a blocker, not a deliverable —
+see `docs/PILOT_ONBOARDING.md`.
+
+### 18.4 What this pass did NOT change
+
+No security-audit code, performance scripts, or Playwright tests were
+touched (other Phase 6 workers own 6.1–6.4). No live deployment, no
+billing provider, no carrier/WhatsApp/AI credentials were added.

@@ -40,9 +40,7 @@ describe('expenses', () => {
     expect(entries.filter((e) => e.type === 'advertising_cost')).toHaveLength(1);
     expect(entries.find((e) => e.type === 'advertising_cost').amountMinor).toBe(-5000);
     expect(entries.filter((e) => e.type === 'other_expense')).toHaveLength(1);
-    const list = await request(app)
-      .get('/api/v1/finance/expenses')
-      .set(authHeaders(owner.cookies, wsId));
+    const list = await request(app).get('/api/v1/finance/expenses').set(authHeaders(owner.cookies, wsId));
     expect(list.body.meta.total).toBe(2);
   });
 
@@ -74,7 +72,10 @@ describe('expenses', () => {
     const owner = await makeOwner(app);
     const wsId = owner.workspace.id;
     const expense = await createExpense(app, owner, wsId, { date: today, type: 'rent', amountMinor: 10000 });
-    const manager = await inviteAndJoin(app, owner, wsId, { email: `mgr-${Date.now()}@example.ma`, role: 'manager' });
+    const manager = await inviteAndJoin(app, owner, wsId, {
+      email: `mgr-${Date.now()}@example.ma`,
+      role: 'manager',
+    });
     const denied = await request(app)
       .patch(`/api/v1/finance/expenses/${expense.id}`)
       .set(authHeaders(manager.cookies, wsId))
@@ -86,7 +87,9 @@ describe('expenses', () => {
       .send({ amountMinor: 9000 });
     expect(ok.status).toBe(200);
     expect(ok.body.data.expense.amountMinor).toBe(9000);
-    const entries = await LedgerEntry.find({ workspaceId: wsId, expenseId: expense.id }).sort({ createdAt: 1 }).lean();
+    const entries = await LedgerEntry.find({ workspaceId: wsId, expenseId: expense.id })
+      .sort({ createdAt: 1 })
+      .lean();
     // Original −10,000, reversal +10,000, new −9,000 → net −9,000.
     expect(entries.map((e) => e.amountMinor)).toEqual([-10000, 10000, -9000]);
     expect(entries.reduce((s, e) => s + e.amountMinor, 0)).toBe(-9000);
@@ -106,9 +109,7 @@ describe('expenses', () => {
       .set(authHeaders(owner.cookies, wsId));
     expect(get.status).toBe(200);
     expect(get.body.data.expense.status).toBe('voided');
-    const list = await request(app)
-      .get('/api/v1/finance/expenses')
-      .set(authHeaders(owner.cookies, wsId));
+    const list = await request(app).get('/api/v1/finance/expenses').set(authHeaders(owner.cookies, wsId));
     expect(list.body.meta.total).toBe(0);
     const entries = await LedgerEntry.find({ workspaceId: wsId, expenseId: expense.id }).lean();
     expect(entries.reduce((s, e) => s + e.amountMinor, 0)).toBe(0);
@@ -124,19 +125,16 @@ describe('expenses', () => {
     await createExpense(app, owner, wsId, { date: today, type: 'fees', amountMinor: 100 });
     const entry = await LedgerEntry.findOne({ workspaceId: wsId }).lean();
     for (const method of ['patch', 'delete']) {
-      const res = await request(app)[method](`/api/v1/finance/ledger/${entry._id}`)
+      const res = await request(app)
+        [method](`/api/v1/finance/ledger/${entry._id}`)
         .set(authHeaders(owner.cookies, wsId))
         .send({});
       expect(res.status).toBe(404);
     }
-    const list = await request(app)
-      .get('/api/v1/finance/ledger')
-      .set(authHeaders(owner.cookies, wsId));
+    const list = await request(app).get('/api/v1/finance/ledger').set(authHeaders(owner.cookies, wsId));
     expect(list.status).toBe(200);
     expect(list.body.data.entries).toHaveLength(1);
-    const csv = await request(app)
-      .get('/api/v1/finance/ledger/export')
-      .set(authHeaders(owner.cookies, wsId));
+    const csv = await request(app).get('/api/v1/finance/ledger/export').set(authHeaders(owner.cookies, wsId));
     expect(csv.status).toBe(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain('fee');

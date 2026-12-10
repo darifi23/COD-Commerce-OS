@@ -45,17 +45,26 @@ export function WorkspaceProvider({ children }) {
   // If the stored workspace is not one the user belongs to (removed,
   // or a stale id from another account), fall back to the first workspace
   // the user actually belongs to — never to an arbitrary workspace.
+  // The API client's x-workspace-id is set HERE, synchronously, not only
+  // in the sync effect below: child query effects (e.g. the dashboard AI
+  // panel) run before parent effects, so a query enabled by this very
+  // commit would otherwise fire with a null workspace id and fail with
+  // WORKSPACE_REQUIRED — and with retry:false the error alert stuck on
+  // the dashboard on every fresh login (found by the Phase 6 E2E suite).
   useEffect(() => {
     if (!user) {
       if (currentWorkspaceId) setCurrentWorkspaceId(null)
+      setApiWorkspaceId(null)
       return
     }
     if (workspaces.length === 0) {
       if (currentWorkspaceId) setCurrentWorkspaceId(null)
+      setApiWorkspaceId(null)
       return
     }
     if (!currentWorkspaceId || !workspaces.some((w) => w.id === currentWorkspaceId)) {
       setCurrentWorkspaceId(workspaces[0].id)
+      setApiWorkspaceId(workspaces[0].id)
     }
   }, [user, workspaces, currentWorkspaceId])
 
@@ -66,6 +75,10 @@ export function WorkspaceProvider({ children }) {
 
   const setWorkspace = useCallback((id) => {
     setCurrentWorkspaceId(id || null)
+    // Sync the API client immediately (same reason as the fallback
+    // effect above): invalidated queries refetch before the sync effect
+    // below would run, and must carry the new workspace id.
+    setApiWorkspaceId(id || null)
     // Tenant data must never leak across a switch: drop cached queries.
     queryClient.invalidateQueries()
   }, [])

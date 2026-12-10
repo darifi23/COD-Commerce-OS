@@ -69,11 +69,24 @@ export async function upsertByPhone(workspaceId, input) {
       ...('phoneRaw' in set ? {} : { phoneRaw: input.phoneRaw || input.phone || null }),
     },
   };
-  const customer = await Customer.findOneAndUpdate(
-    { workspaceId, phone, deletedAt: null },
-    update,
-    { upsert: true, new: true, runValidators: true },
-  ).exec();
+  // Two concurrent upserts for a not-yet-existing customer can both
+  // attempt the insert; MongoDB then rejects the loser with E11000 even
+  // though findOneAndUpdate is atomic per operation (Phase 6: billing
+  // 101st-order test reproduced this with 25-way parallel creates).
+  // Retry once — the second attempt finds the winner's document.
+  const runUpsert = () =>
+    Customer.findOneAndUpdate({ workspaceId, phone, deletedAt: null }, update, {
+      upsert: true,
+      new: true,
+      runValidators: true,
+    }).exec();
+  let customer;
+  try {
+    customer = await runUpsert();
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    customer = await runUpsert();
+  }
   if (input.consentSource) {
     // Best-effort, race-safe (a plain updateOne can never 409): record
     // where consent came from while the customer has never answered.

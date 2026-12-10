@@ -55,9 +55,7 @@ function payoutBody(o1, o2, amount, ref = 'PAY-001') {
 describe('dashboard overview', () => {
   it('returns the Dashboard KPI field names with real fixture values', async () => {
     const { owner, wsId } = await fixtureWorkspace();
-    const res = await request(app)
-      .get('/api/v1/dashboard/overview')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/dashboard/overview').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d.currency).toBe('MAD');
@@ -92,9 +90,7 @@ describe('dashboard overview', () => {
   it('realised profit becomes the net profit after a full payout', async () => {
     const { owner, wsId, o1, o2 } = await fixtureWorkspace();
     await createPayout(app, owner, wsId, payoutBody(o1, o2, 49800));
-    const res = await request(app)
-      .get('/api/v1/dashboard/overview')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/dashboard/overview').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     expect(res.body.data.kpis.realisedProfit).toBe(6300);
     expect(res.body.data.kpis.expectedProfit).toBe(0);
@@ -126,9 +122,7 @@ describe('dashboard overview', () => {
       .set(authHeaders(owner.cookies, wsId));
     expect(tooLong.status).toBe(400);
     const other = await makeOwner(app);
-    const cross = await request(app)
-      .get('/api/v1/dashboard/overview')
-      .set(authHeaders(other.cookies, wsId));
+    const cross = await request(app).get('/api/v1/dashboard/overview').set(authHeaders(other.cookies, wsId));
     expect(cross.status).toBe(403);
     const operator = await inviteAndJoin(app, owner, wsId, {
       email: `op-dash-${Date.now()}@example.ma`,
@@ -154,9 +148,7 @@ describe('dashboard overview', () => {
 describe('analytics', () => {
   it('orders series totals match the fixture; buckets sum to the totals', async () => {
     const { owner, wsId } = await fixtureWorkspace();
-    const res = await request(app)
-      .get('/api/v1/analytics/orders')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/analytics/orders').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d.groupBy).toBe('day');
@@ -179,9 +171,7 @@ describe('analytics', () => {
 
   it('revenue series totals match the profit report to the centime', async () => {
     const { owner, wsId } = await fixtureWorkspace();
-    const res = await request(app)
-      .get('/api/v1/analytics/revenue')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/analytics/revenue').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d.totals.deliveredRevenue).toBe(49800);
@@ -222,9 +212,7 @@ describe('analytics', () => {
 
   it('customers: repeat rate and top customers from real order history', async () => {
     const { owner, wsId } = await fixtureWorkspace();
-    const res = await request(app)
-      .get('/api/v1/analytics/customers')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/analytics/customers').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d.totalCustomers).toBe(4);
@@ -238,7 +226,11 @@ describe('analytics', () => {
   it('analytics are workspace-scoped and operator-gated', async () => {
     const { owner, wsId } = await fixtureWorkspace();
     const other = await makeOwner(app);
-    for (const path of ['/api/v1/analytics/orders', '/api/v1/analytics/revenue', '/api/v1/analytics/customers']) {
+    for (const path of [
+      '/api/v1/analytics/orders',
+      '/api/v1/analytics/revenue',
+      '/api/v1/analytics/customers',
+    ]) {
       const cross = await request(app).get(path).set(authHeaders(other.cookies, wsId));
       expect(cross.status).toBe(403);
     }
@@ -288,10 +280,7 @@ describe('profit by-carrier names', () => {
     // Give the delivered orders a carrierId, then settle them with a
     // payout carrying that same carrierId string + the name 'Amana'.
     const carrierId = new mongoose.Types.ObjectId();
-    await Order.updateMany(
-      { workspaceId: wsId, status: 'delivered' },
-      { $set: { carrierId } },
-    );
+    await Order.updateMany({ workspaceId: wsId, status: 'delivered' }, { $set: { carrierId } });
     await createPayout(app, owner, wsId, {
       ...payoutBody(o1, o2, 49800),
       carrierId: String(carrierId),

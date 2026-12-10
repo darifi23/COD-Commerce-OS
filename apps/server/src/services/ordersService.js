@@ -20,6 +20,7 @@ import Workspace from '../models/Workspace.js';
 import { upsertByPhone, recomputeMetrics, splitName } from './customersService.js';
 import { adjustStock } from './productsService.js';
 import { triggerAutomation } from './automationService.js';
+import { checkOrderLimit } from './billingService.js';
 import logger from '../utils/logger.js';
 import { writeAudit } from '../utils/audit.js';
 import { writeLedgerEntry } from '../utils/ledger.js';
@@ -206,6 +207,11 @@ async function releaseStock(workspaceId, order, actor, reason = 'order_cancelled
 }
 
 export async function createOrder(workspaceId, actor, data, opts = {}) {
+  // Phase 6 §6.6 — plan limit, enforced in the service (not the route
+  // or the UI) so a direct API call cannot exceed it. This also covers
+  // CSV imports and exchange replacement orders, which create orders
+  // through this same function.
+  await checkOrderLimit(workspaceId);
   const store = await resolveStore(workspaceId, data.storeId);
   const phone = normalizeMoroccanPhone(data.customer.phone);
   if (!phone)
@@ -384,7 +390,11 @@ export function buildOrderFilter(workspaceId, query = {}) {
   if (query.startDate || query.endDate) {
     filter.createdAt = {};
     if (query.startDate) filter.createdAt.$gte = new Date(`${query.startDate}T00:00:00.000Z`);
-    if (query.endDate) filter.createdAt.$lt = new Date(`${query.endDate}T00:00:00.000Z`);
+    // End day is INCLUSIVE (end of day), matching shipmentsService —
+    // a range ending today must include today's orders, or the
+    // Reconciliation page's default range (ending today) hides every
+    // order created today from the unsettled list (Phase 6 E2E finding).
+    if (query.endDate) filter.createdAt.$lte = new Date(`${query.endDate}T23:59:59.999Z`);
   }
   if (query.search) {
     const q = query.search.trim();

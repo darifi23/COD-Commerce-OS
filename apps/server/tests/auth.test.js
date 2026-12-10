@@ -200,12 +200,20 @@ describe('auth: refresh rotation + reuse detection', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', `cco_refresh=${newCookies.cco_refresh}`);
     expect(after.status).toBe(401);
-    // Sessions list is empty (access token still valid ≤15 min, but no sessions remain).
+    // [FIX 6.1] The access token dies with the family too: before this
+    // fix it stayed valid for up to 15 minutes after revocation (this
+    // test used to assert GET /sessions returned 200 here). A revoked
+    // session's access token must now be 401, and no sessions remain —
+    // verified at the DB level, since no access token can authenticate
+    // the sessions-list call any more.
     const sessions = await request(app)
       .get('/api/v1/auth/sessions')
       .set(authHeaders(cookiesFrom(first)));
-    expect(sessions.status).toBe(200);
-    expect(sessions.body.data.sessions).toHaveLength(0);
+    expect(sessions.status).toBe(401);
+    expect(sessions.body.error.code).toBe('UNAUTHENTICATED');
+    const user = await User.findById(owner.user.id).select('refreshTokens').lean();
+    expect(user.refreshTokens.length).toBeGreaterThan(0);
+    expect(user.refreshTokens.every((t) => t.revokedAt)).toBe(true);
   });
 
   it('refresh without a cookie → 401', async () => {

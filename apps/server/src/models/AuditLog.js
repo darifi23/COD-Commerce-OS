@@ -82,6 +82,13 @@ const AUDIT_ACTIONS = [
   'returns.refunded',
   'returns.exchanged',
   'ai.settings_changed',
+  // Phase 6 actions (PDPA Law 09-08 data export + deletion).
+  'pdpa.export',
+  'pdpa.deletion_requested',
+  'pdpa.deletion_completed',
+  'account.deleted',
+  // Phase 6 actions (billing/subscriptions).
+  'billing.plan_changed',
 ];
 
 const auditLogSchema = new Schema(

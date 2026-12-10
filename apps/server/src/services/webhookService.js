@@ -15,6 +15,7 @@
 //      `delivered` (paymentStatus 'collected'); only an explicit
 //      CarrierPayout settles (Phase 3 rule).
 import crypto from 'node:crypto';
+import { env } from '../config/env.js';
 import { ApiError } from '../../../../packages/shared/src/errors.js';
 import { normalizeMoroccanPhone } from '../../../../packages/shared/src/phone.js';
 import WebhookEvent from '../models/WebhookEvent.js';
@@ -73,8 +74,14 @@ export async function verifyWhatsAppWebhook(rawBody, signature) {
   if (process.env.WHATSAPP_APP_SECRET) secrets.push(process.env.WHATSAPP_APP_SECRET);
   secrets.push(...(await listWhatsAppAppSecrets()));
   if (secrets.length === 0) {
-    // No app secret configured anywhere (dev only): accept the payload
-    // but say so in the log — production must configure the secret.
+    // [FIX 6.1] Fail CLOSED in production: an unsigned webhook must never
+    // be accepted where real merchant data is at stake. The dev/test
+    // fallback (accept + warn) remains only outside production, so local
+    // development and the mock flows still work without a Meta app.
+    if (env.NODE_ENV === 'production') {
+      logger.warn('WhatsApp webhook rejected: no app secret configured (production fail-closed)');
+      return false;
+    }
     logger.warn('WhatsApp webhook accepted without signature verification (no app secret configured)');
     return true;
   }
@@ -196,6 +203,11 @@ export async function verifyCarrierWebhook(provider, rawBody, signature) {
   if (process.env.CARRIER_WEBHOOK_SECRET) secrets.push(process.env.CARRIER_WEBHOOK_SECRET);
   secrets.push(...(await listCarrierWebhookSecrets()));
   if (secrets.length === 0) {
+    // [FIX 6.1] Fail CLOSED in production — see verifyWhatsAppWebhook.
+    if (env.NODE_ENV === 'production') {
+      logger.warn(`Carrier webhook (${provider}) rejected: no secret configured (production fail-closed)`);
+      return false;
+    }
     logger.warn(
       `Carrier webhook (${provider}) accepted without signature verification (no secret configured)`,
     );

@@ -189,7 +189,14 @@ describe('profit engine — TESTING_STRATEGY 6,300-centime fixture', () => {
       { _id: order.id },
       { $set: { packagingCostMinor: 800, outboundShippingCostMinor: 3000 } },
     );
-    for (const to of ['pending_confirmation', 'confirmed', 'ready_to_ship', 'shipped', 'in_transit', 'delivered']) {
+    for (const to of [
+      'pending_confirmation',
+      'confirmed',
+      'ready_to_ship',
+      'shipped',
+      'in_transit',
+      'delivered',
+    ]) {
       await transitionOrder(app, owner, owner.workspace.id, order.id, to);
     }
     const res = await profitReport(app, owner, owner.workspace.id);
@@ -204,9 +211,7 @@ describe('finance settings', () => {
   it('GET returns defaults; PATCH updates (Owner/Admin only) and is audited', async () => {
     const owner = await makeOwner(app);
     const wsId = owner.workspace.id;
-    const get = await request(app)
-      .get('/api/v1/finance/settings')
-      .set(authHeaders(owner.cookies, wsId));
+    const get = await request(app).get('/api/v1/finance/settings').set(authHeaders(owner.cookies, wsId));
     expect(get.status).toBe(200);
     expect(get.body.data.settings.adsAllocation).toBe('per_delivered_order');
     expect(get.body.data.settings.packagingMinor).toBe(500);
@@ -220,7 +225,10 @@ describe('finance settings', () => {
     expect(patch.body.data.settings.packagingMinor).toBe(700);
     expect(patch.body.data.settings.adsAllocation).toBe('revenue_based');
     expect(patch.body.data.settings.feePercentageBps).toBe(100);
-    const manager = await inviteAndJoin(app, owner, wsId, { email: `mgr-${Date.now()}@example.ma`, role: 'manager' });
+    const manager = await inviteAndJoin(app, owner, wsId, {
+      email: `mgr-${Date.now()}@example.ma`,
+      role: 'manager',
+    });
     const denied = await request(app)
       .patch('/api/v1/finance/settings')
       .set(authHeaders(manager.cookies, wsId))
@@ -233,10 +241,16 @@ describe('finance read permissions', () => {
   it('operator cannot read profit; viewer can; unauthenticated gets 401', async () => {
     const owner = await makeOwner(app);
     const wsId = owner.workspace.id;
-    const operator = await inviteAndJoin(app, owner, wsId, { email: `op-${Date.now()}@example.ma`, role: 'operator' });
+    const operator = await inviteAndJoin(app, owner, wsId, {
+      email: `op-${Date.now()}@example.ma`,
+      role: 'operator',
+    });
     const denied = await profitReport(app, operator, wsId);
     expect(denied.status).toBe(403);
-    const viewer = await inviteAndJoin(app, owner, wsId, { email: `vw-${Date.now()}@example.ma`, role: 'viewer' });
+    const viewer = await inviteAndJoin(app, owner, wsId, {
+      email: `vw-${Date.now()}@example.ma`,
+      role: 'viewer',
+    });
     const ok = await profitReport(app, viewer, wsId);
     expect(ok.status).toBe(200);
     const anon = await request(app).get('/api/v1/finance/profit');

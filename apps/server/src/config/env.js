@@ -61,6 +61,20 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+// [FIX 6.1] The .env.example placeholders are angle-bracket strings
+// longer than 32 characters, so the length check above used to PASS
+// with the literal placeholder as the secret — a deployment that copied
+// .env.example verbatim would run with a publicly-known JWT secret and
+// anyone could forge tokens. Reject placeholder-shaped secrets outright.
+for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET']) {
+  const value = env[key] ?? '';
+  if (/[<>]/.test(value) || /change-me|placeholder|example/i.test(value)) {
+    throw new Error(
+      `Invalid environment configuration — ${key} is still the .env.example placeholder; generate a real random secret (see .env.example)`,
+    );
+  }
+}
+
 // MONGODB_URI is required outside tests. In test, mongodb-memory-server
 // supplies the URI per test file; a live Atlas URI must never be used there.
 if (env.NODE_ENV !== 'test' && !env.MONGODB_URI) {

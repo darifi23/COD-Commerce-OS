@@ -30,7 +30,7 @@ import { ApiError } from '../../../../packages/shared/src/errors.js';
 import Order from '../models/Order.js';
 import Customer from '../models/Customer.js';
 import CarrierPayout from '../models/CarrierPayout.js';
-import { computeProfitReport, profitByDimension } from './profitService.js';
+import { computeProfitReport, groupProfitRows } from './profitService.js';
 import { getReconciliationSummary, getReconciliationExceptions } from './financeService.js';
 import { listLowStock } from './productsService.js';
 
@@ -55,7 +55,9 @@ function parseDate(value, field) {
  */
 export function resolvePeriod(filters = {}) {
   const now = new Date();
-  const defaultEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+  const defaultEnd = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999),
+  );
   const defaultStart = new Date(defaultEnd.getTime() - 29 * DAY_MS);
   defaultStart.setUTCHours(0, 0, 0, 0);
   let start = defaultStart;
@@ -181,12 +183,15 @@ export async function getDashboardOverview(workspaceId, filters = {}) {
     if (Object.prototype.hasOwnProperty.call(funnel, row._id)) funnel[row._id] = row.count;
   }
 
-  const revenue = await getAnalyticsRevenue(workspaceId, { ...range, groupBy: 'day' });
-  const topProducts = (await profitByDimension(workspaceId, range, 'product'))
+  const revenue = await getAnalyticsRevenue(workspaceId, { ...range, groupBy: 'day' }, report);
+  // Phase 6.2: group the ONE shared report instead of recomputing it
+  // per dimension (was: 1 report for the KPIs + 1 for the revenue series
+  // + 3 for the dimensions = 5 full order loads per dashboard call).
+  const topProducts = groupProfitRows(report.orders, 'product')
     .sort((a, b) => (b.deliveredRevenue ?? 0) - (a.deliveredRevenue ?? 0))
     .slice(0, 5);
-  const byCity = await profitByDimension(workspaceId, range, 'city');
-  const byCarrier = await profitByDimension(workspaceId, range, 'carrier');
+  const byCity = groupProfitRows(report.orders, 'city');
+  const byCarrier = groupProfitRows(report.orders, 'carrier', await carrierNameById(workspaceId));
 
   const confirmationQueue = await Order.countDocuments({
     workspaceId,
@@ -256,10 +261,7 @@ export async function getDashboardOverview(workspaceId, filters = {}) {
 export async function getAnalyticsOrders(workspaceId, filters = {}) {
   const period = resolvePeriod(filters);
   const groupBy = filters.groupBy ?? 'day';
-  const filter = applyOrderFilters(
-    { workspaceId, deletedAt: null, ...orderDateFilter(period) },
-    filters,
-  );
+  const filter = applyOrderFilters({ workspaceId, deletedAt: null, ...orderDateFilter(period) }, filters);
   const orders = await Order.find(filter).select('status createdAt').lean();
   const buckets = new Map(
     iterBuckets(period, groupBy).map((d) => [
@@ -329,17 +331,19 @@ export async function getAnalyticsOrders(workspaceId, filters = {}) {
 
 // ---- Analytics: revenue (§11) ----
 
-export async function getAnalyticsRevenue(workspaceId, filters = {}) {
+export async function getAnalyticsRevenue(workspaceId, filters = {}, precomputedReport = null) {
   const period = resolvePeriod(filters);
   const groupBy = filters.groupBy ?? 'day';
   const basis = filters.basis ?? 'delivered';
   const range = { startDate: period.startDate, endDate: period.endDate };
-  const report = await computeProfitReport(workspaceId, {
-    ...range,
-    ...(filters.storeId ? { storeId: filters.storeId } : {}),
-    ...(filters.city ? { city: filters.city } : {}),
-    ...(filters.carrierId ? { carrierId: filters.carrierId } : {}),
-  });
+  const report =
+    precomputedReport ??
+    (await computeProfitReport(workspaceId, {
+      ...range,
+      ...(filters.storeId ? { storeId: filters.storeId } : {}),
+      ...(filters.city ? { city: filters.city } : {}),
+      ...(filters.carrierId ? { carrierId: filters.carrierId } : {}),
+    }));
   const orderFilter = applyOrderFilters(
     { workspaceId, deletedAt: null, ...orderDateFilter(period) },
     filters,
@@ -351,7 +355,13 @@ export async function getAnalyticsRevenue(workspaceId, filters = {}) {
   const buckets = new Map(
     iterBuckets(period, groupBy).map((d) => [
       d.toISOString().slice(0, 10),
-      { date: d.toISOString().slice(0, 10), deliveredRevenue: 0, settledRevenue: 0, expectedRevenue: 0, netProfit: 0 },
+      {
+        date: d.toISOString().slice(0, 10),
+        deliveredRevenue: 0,
+        settledRevenue: 0,
+        expectedRevenue: 0,
+        netProfit: 0,
+      },
     ]),
   );
   for (const row of report.orders) {
@@ -403,7 +413,8 @@ export async function getDeliveryPerformance(workspaceId, filters = {}) {
       : null;
   const delivered = orders.filter((o) => o.status === 'delivered');
   const timed = delivered.map(daysToDeliver).filter((d) => d !== null);
-  const avgDaysToDeliver = timed.length > 0 ? round1dp(timed.reduce((s, d) => s + d, 0) / timed.length) : null;
+  const avgDaysToDeliver =
+    timed.length > 0 ? round1dp(timed.reduce((s, d) => s + d, 0) / timed.length) : null;
 
   const groupStats = (keyFn) => {
     const map = new Map();
@@ -426,19 +437,23 @@ export async function getDeliveryPerformance(workspaceId, filters = {}) {
 
   const enrich = (rows, stats, keyField, nameFn) =>
     rows.map((r) => {
-      const statsKey = keyField === 'city' ? r.city : r.carrierId === null ? 'unassigned' : String(r.carrierId);
+      const statsKey =
+        keyField === 'city' ? r.city : r.carrierId === null ? 'unassigned' : String(r.carrierId);
       const s = stats.get(statsKey) ?? { totalOrders: 0, deliveredOrders: 0, returnedOrders: 0, days: [] };
       return {
         ...r,
         name: nameFn(r),
         totalOrders: s.totalOrders,
         deliveryRate: s.totalOrders > 0 ? roundRate(s.deliveredOrders / s.totalOrders) : null,
-        avgDaysToDeliver: s.days.length > 0 ? round1dp(s.days.reduce((a, d) => a + d, 0) / s.days.length) : null,
+        avgDaysToDeliver:
+          s.days.length > 0 ? round1dp(s.days.reduce((a, d) => a + d, 0) / s.days.length) : null,
       };
     });
-  const byCity = enrich(await profitByDimension(workspaceId, range, 'city'), cityStats, 'city', (r) => r.city);
+  // Phase 6.2: group the report already computed above instead of
+  // recomputing it once per dimension via profitByDimension.
+  const byCity = enrich(groupProfitRows(report.orders, 'city'), cityStats, 'city', (r) => r.city);
   const byCarrier = enrich(
-    await profitByDimension(workspaceId, range, 'carrier'),
+    groupProfitRows(report.orders, 'carrier', nameByCarrierId),
     carrierStats,
     'carrierId',
     (r) => (r.carrierId ? (nameByCarrierId.get(String(r.carrierId)) ?? String(r.carrierId)) : null),
@@ -539,7 +554,13 @@ export async function getAnalyticsCustomers(workspaceId, filters = {}) {
 export async function listCarriers(workspaceId) {
   const payouts = await CarrierPayout.find({ workspaceId }).select('carrierName carrierId').lean();
   const orderCarriers = await Order.aggregate([
-    { $match: { workspaceId: new mongoose.Types.ObjectId(workspaceId), deletedAt: null, carrierId: { $ne: null } } },
+    {
+      $match: {
+        workspaceId: new mongoose.Types.ObjectId(workspaceId),
+        deletedAt: null,
+        carrierId: { $ne: null },
+      },
+    },
     { $group: { _id: '$carrierId', orderCount: { $sum: 1 } } },
   ]);
   const byKey = new Map();

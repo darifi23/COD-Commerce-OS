@@ -68,11 +68,24 @@ export async function requireAuth(req, _res, next) {
       throw ApiError.unauthorized('Invalid token type', 'UNAUTHENTICATED');
     }
     const user = await User.findById(payload.sub)
-      .select('_id name email role status passwordChangedAt')
+      .select('_id name email role status passwordChangedAt refreshTokens')
       .lean();
     if (!user) throw ApiError.unauthorized('Account not found', 'UNAUTHENTICATED');
     if (user.status !== 'active') {
       throw ApiError.unauthorized('Account is not active', 'UNAUTHENTICATED');
+    }
+    // [FIX 6.1] Access tokens are only valid while their session lives.
+    // Before this, logout / revokeSession / password-change (other
+    // sessions) revoked only the refresh token, so the 15-minute access
+    // token kept working until expiry. Now the session subdocument must
+    // exist, be unrevoked and unexpired — otherwise the token is dead
+    // immediately, not after its 15 minutes.
+    if (!payload.sid) {
+      throw ApiError.unauthorized('Invalid token: no session', 'UNAUTHENTICATED');
+    }
+    const session = (user.refreshTokens || []).find((t) => String(t._id) === String(payload.sid));
+    if (!session || session.revokedAt || new Date(session.expiresAt) <= new Date()) {
+      throw ApiError.unauthorized('Session revoked or expired', 'UNAUTHENTICATED');
     }
     // Tokens issued before the last password change are invalid.
     if (user.passwordChangedAt && payload.iat * 1000 < new Date(user.passwordChangedAt).getTime()) {

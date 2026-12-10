@@ -168,7 +168,11 @@ export function computeOrderProfit(order, { finance = {}, allocatedAdsMinor = 0 
   const o = typeof order.toObject === 'function' ? order.toObject() : order;
   const costs = effectiveOrderCosts(o, finance);
   const grossProfit =
-    costs.revenue - costs.productCost - costs.packagingCost - costs.outboundShippingCost - costs.returnShippingCost;
+    costs.revenue -
+    costs.productCost -
+    costs.packagingCost -
+    costs.outboundShippingCost -
+    costs.returnShippingCost;
   const netProfit = grossProfit - allocatedAdsMinor - costs.fees;
   return {
     orderId: String(o._id || o.id),
@@ -314,7 +318,10 @@ export async function computeProfitReport(workspaceId, filters = {}) {
   }
 
   const rows = orders.map((o) =>
-    computeOrderProfit(o, { finance: settings, allocatedAdsMinor: allocation.perOrder.get(String(o._id)) ?? 0 }),
+    computeOrderProfit(o, {
+      finance: settings,
+      allocatedAdsMinor: allocation.perOrder.get(String(o._id)) ?? 0,
+    }),
   );
   const deliveredRows = rows.filter((r) => r.status === 'delivered');
   const returnedRows = rows.filter((r) => r.status === 'returned');
@@ -328,17 +335,26 @@ export async function computeProfitReport(workspaceId, filters = {}) {
     packagingCost: rows.reduce((s, r) => s + r.packagingCost, 0),
     shippingCost: rows.reduce((s, r) => s + r.outboundShippingCost, 0),
     returnShippingCost: rows.reduce((s, r) => s + r.returnShippingCost, 0),
-    fees:
-      rows.reduce((s, r) => s + r.fees, 0) + feeExpenses.reduce((s, e) => s + e.amountMinor, 0),
+    fees: rows.reduce((s, r) => s + r.fees, 0) + feeExpenses.reduce((s, e) => s + e.amountMinor, 0),
     otherExpenses: otherExpenses.reduce((s, e) => s + e.amountMinor, 0),
   };
   const grossProfit =
-    deliveredRevenue - costs.productCost - costs.packagingCost - costs.shippingCost - costs.returnShippingCost;
+    deliveredRevenue -
+    costs.productCost -
+    costs.packagingCost -
+    costs.shippingCost -
+    costs.returnShippingCost;
   const netProfit = grossProfit - allocation.allocated - costs.fees - costs.otherExpenses;
   const deliveredCount = deliveredRows.length;
   const settledNetProfit =
-    settledRevenue - costs.productCost - costs.packagingCost - costs.shippingCost - costs.returnShippingCost -
-    allocation.allocated - costs.fees - costs.otherExpenses;
+    settledRevenue -
+    costs.productCost -
+    costs.packagingCost -
+    costs.shippingCost -
+    costs.returnShippingCost -
+    allocation.allocated -
+    costs.fees -
+    costs.otherExpenses;
   const returnRate =
     deliveredCount + returnedRows.length > 0
       ? returnedRows.length / (deliveredCount + returnedRows.length)
@@ -376,16 +392,21 @@ export async function computeProfitReport(workspaceId, filters = {}) {
       netMargin: deliveredRevenue > 0 ? netProfit / deliveredRevenue : null,
     },
     perOrder: {
-      costPerDelivered: deliveredCount > 0 ? Math.floor(
-        (costs.productCost + costs.packagingCost + costs.shippingCost + costs.returnShippingCost) / deliveredCount,
-      ) : null,
+      costPerDelivered:
+        deliveredCount > 0
+          ? Math.floor(
+              (costs.productCost + costs.packagingCost + costs.shippingCost + costs.returnShippingCost) /
+                deliveredCount,
+            )
+          : null,
       avgNetProfitPerDelivered: deliveredCount > 0 ? Math.floor(netProfit / deliveredCount) : null,
     },
     breakdown: {
       note: 'Profit is computed on DELIVERED revenue (deliveredCodMinor). Settled revenue is reported separately; settled-basis net profit is breakdown.settledNetProfit.',
       settledNetProfit,
       expectedProfit: netProfit - settledNetProfit,
-      rounding: 'Integer centimes; half-up per line, then summed; ad-allocation remainder assigned to the largest order in the set.',
+      rounding:
+        'Integer centimes; half-up per line, then summed; ad-allocation remainder assigned to the largest order in the set.',
       returnedRule:
         'Returned orders contribute 0 revenue; their product, packaging, outbound shipping and return shipping costs are counted exactly once as sunk costs (TESTING_STRATEGY fixture). Cancelled orders contribute 0 revenue and 0 cost except an ad share under per_order mode.',
     },
@@ -393,10 +414,18 @@ export async function computeProfitReport(workspaceId, filters = {}) {
   };
 }
 
-export async function profitByDimension(workspaceId, filters, dimension) {
-  const report = await computeProfitReport(workspaceId, filters);
+/**
+ * Group per-order profit rows by dimension. Pure (no DB) — extracted so
+ * the dashboard / delivery-performance views can group ONE shared
+ * computeProfitReport instead of recomputing the full report once per
+ * dimension (Phase 6.2: the dashboard did 5 full order loads per call).
+ * `carrierNameById` is a Map(carrierId → carrierName) from payouts, or
+ * null when the dimension is not 'carrier'. Output shape is identical
+ * to the old profitByDimension rows.
+ */
+export function groupProfitRows(rows, dimension, carrierNameById = null) {
   const groups = new Map();
-  for (const row of report.orders) {
+  for (const row of rows) {
     let key;
     let label;
     if (dimension === 'product') {
@@ -431,6 +460,29 @@ export async function profitByDimension(workspaceId, filters, dimension) {
     g.grossProfit += row.grossProfit;
     g.netProfit += row.netProfit;
   }
+  return [...groups.values()].map((g) => ({
+    ...(dimension === 'product'
+      ? { productId: g.key === 'unknown' ? null : g.key, name: g.label }
+      : dimension === 'city'
+        ? { city: g.key }
+        : {
+            carrierId: g.key === 'unassigned' ? null : g.key,
+            name: g.key === 'unassigned' ? null : (carrierNameById?.get(g.key) ?? g.label),
+          }),
+    deliveredOrders: g.deliveredOrders,
+    returnedOrders: g.returnedOrders,
+    deliveredRevenue: g.deliveredRevenue,
+    returnRate:
+      g.deliveredOrders + g.returnedOrders > 0
+        ? g.returnedOrders / (g.deliveredOrders + g.returnedOrders)
+        : 0,
+    grossProfit: g.grossProfit,
+    netProfit: g.netProfit,
+  }));
+}
+
+export async function profitByDimension(workspaceId, filters, dimension) {
+  const report = await computeProfitReport(workspaceId, filters);
   // Fill first-product info for the product dimension (grouping key is the
   // order's first product; shared costs are not split across lines).
   // Carrier names come from payouts (no Carrier model in Phase 3): a
@@ -443,26 +495,7 @@ export async function profitByDimension(workspaceId, filters, dimension) {
       payouts.filter((p) => p.carrierId).map((p) => [String(p.carrierId), p.carrierName]),
     );
   }
-  const rows = [...groups.values()].map((g) => ({
-    ...(dimension === 'product'
-      ? { productId: g.key === 'unknown' ? null : g.key, name: g.label }
-      : dimension === 'city'
-        ? { city: g.key }
-        : {
-            carrierId: g.key === 'unassigned' ? null : g.key,
-            name: g.key === 'unassigned' ? null : (carrierNameById.get(g.key) ?? g.label),
-          }),
-    deliveredOrders: g.deliveredOrders,
-    returnedOrders: g.returnedOrders,
-    deliveredRevenue: g.deliveredRevenue,
-    returnRate:
-      g.deliveredOrders + g.returnedOrders > 0
-        ? g.returnedOrders / (g.deliveredOrders + g.returnedOrders)
-        : 0,
-    grossProfit: g.grossProfit,
-    netProfit: g.netProfit,
-  }));
-  return rows;
+  return groupProfitRows(report.orders, dimension, carrierNameById);
 }
 
 export default {
@@ -475,4 +508,5 @@ export default {
   loadFinanceSettings,
   computeProfitReport,
   profitByDimension,
+  groupProfitRows,
 };

@@ -26,6 +26,7 @@ const Integrations = lazy(() => import('./pages/Integrations'))
 const Shipping = lazy(() => import('./pages/Shipping'))
 const Automation = lazy(() => import('./pages/Automation'))
 const Returns = lazy(() => import('./pages/Returns'))
+const Billing = lazy(() => import('./pages/Billing'))
 const Members = lazy(() => import('./pages/Members'))
 const Settings = lazy(() => import('./pages/Settings'))
 
@@ -129,6 +130,7 @@ export default function App() {
           <Route path="/automation" element={<Automation />} />
           <Route path="/returns" element={<Returns />} />
           <Route path="/team" element={<Members />} />
+          <Route path="/billing" element={<Billing />} />
           <Route path="/settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

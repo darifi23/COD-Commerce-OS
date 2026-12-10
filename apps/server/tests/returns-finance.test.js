@@ -83,7 +83,11 @@ describe('returns in finance', () => {
     const profit = await profitReport(app, owner, wsId);
     expect(profit.body.data.revenue.delivered).toBe(24900); // the other order only
     expect(profit.body.data.revenue.settled).toBe(0);
-    const settledEntries = await LedgerEntry.find({ workspaceId: wsId, orderId: o1._id, type: 'settled_cod' }).lean();
+    const settledEntries = await LedgerEntry.find({
+      workspaceId: wsId,
+      orderId: o1._id,
+      type: 'settled_cod',
+    }).lean();
     expect(settledEntries).toHaveLength(2); // +24,900 then −24,900 reversal
     expect(settledEntries.reduce((s, e) => s + e.amountMinor, 0)).toBe(0);
     expect(settledEntries.find((e) => e.amountMinor < 0).reversesEntryId).toBeTruthy();

@@ -3,6 +3,12 @@
 > Phase 0 has no deployed environment. This document is the deployment **plan**:
 > where things will run, what it will cost, what must be decided, and what must
 > never be done without the user's explicit approval.
+>
+> **Phase 6 status (2026-12-10): still no deployed environment.** No staging
+> and no production deployment exist yet — the runbook
+> ([DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md)) is the procedure to
+> follow when Waha approves the first staging deploy; until then, every
+> verification runs locally against `mongodb-memory-server`.
 
 ## Target topology (Phases 1–6)
 

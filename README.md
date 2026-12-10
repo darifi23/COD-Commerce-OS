@@ -3,14 +3,12 @@
 Multi-tenant SaaS platform for e-commerce businesses operating with **Cash on Delivery (COD)**.
 Initial target market: **Morocco**, with the architecture prepared for future expansion into MENA and international markets.
 
-> **Status: Phase 0 — docs + project skeleton only.**
-> No business logic, auth, orders, finance, or integrations exist yet. The server is a
-> `/health` stub and the client is a static placeholder page. Nothing in this repo
-> pretends to be a working product. See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)
-> and [docs/CHECKLIST.md](docs/CHECKLIST.md) for what comes next.
+> **Status: Phases 0–5 complete (local only, not yet pushed); Phase 6 (Beta) in progress — tasks 6.5–6.8 done 2026-12-10, tasks 6.1–6.4 are parallel work.**
+> The product is real and tested: auth + multi-tenant workspaces, orders + lifecycle, Delivered Profit Intelligence finance, mock WhatsApp/carrier integrations, automation, returns, AI Gateway (deterministic/mock only), and billing/subscriptions with server-side plan limits (manual provider — no payment collected). **Nothing is deployed to production and nothing is launched**: no staging/production environment exists yet, live WhatsApp/carrier/AI end-to-end is blocked on credentials Waha has not provided, and the launch go/no-go is Waha's decision (see [docs/LAUNCH_READINESS.md](docs/LAUNCH_READINESS.md)).
+> See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) and [docs/CHECKLIST.md](docs/CHECKLIST.md) for status per task.
 >
-> GitHub remote (created 2026-12-09, public, empty at creation): `darifi23/COD-Commerce-OS`.
-> **Not yet pushed — pushing awaits Phase 0 completion and Waha's explicit approval.**
+> GitHub remote (created 2026-12-09, public): `darifi23/COD-Commerce-OS`.
+> **Pushing awaits Waha's explicit approval for each phase.**
 
 ## What it is
 
@@ -77,39 +75,45 @@ cod-commerce-os/
 │   ├── CHECKLIST.md              # living task checklist (status / owner / phase)
 │   ├── TESTING_STRATEGY.md       # Vitest + Supertest + Playwright, priority matrix
 │   ├── SECURITY.md               # auth, tenancy, secrets, Morocco PDPA (Law 09-08)
-│   └── DEPLOYMENT.md             # hosting, env vars, CI, cost notes
+│   ├── DEPLOYMENT.md             # hosting, env vars, CI, cost notes
+│   ├── DEPLOYMENT_RUNBOOK.md     # step-by-step deploy/rollback/health checks (Phase 6)
+│   ├── PILOT_ONBOARDING.md       # pilot checklist + staging access + what to test (Phase 6)
+│   ├── LAUNCH_READINESS.md       # go / no-go report for Waha (Phase 6)
+│   ├── PRODUCT_REQUIREMENTS.md   # product contract
+│   ├── SYSTEM_ARCHITECTURE.md    # architecture, permission matrix
+│   ├── DATABASE_SCHEMA.md        # all collections + indexes
+│   ├── API_DOCUMENTATION.md      # /api/v1 contract, reconciled to the real API
+│   ├── AUTOMATION_AND_AI.md      # automation rules + AI Gateway
+│   └── INTEGRATION_SETUP.md      # per-provider setup, webhook contract
 ├── apps/
 │   ├── server/                   # Express API
 │   │   ├── package.json
 │   │   └── src/
-│   │       ├── index.js          # Phase 0 stub: env + /health only
-│   │       ├── config/           # Phase 1+
-│   │       ├── middleware/       # auth, tenant, permissions, errors — Phase 1+
-│   │       ├── models/           # Mongoose schemas — Phase 1+
-│   │       ├── routes/           # /api/v1/* — Phase 1+
-│   │       ├── services/         # business logic (never in controllers) — Phase 1+
+│   │       ├── index.js          # env + /health + listen
+│   │       ├── config/           # env validation, DB, CORS
+│   │       ├── middleware/       # auth, tenant, permissions, errors, rate limits
+│   │       ├── models/           # Mongoose schemas (incl. Subscription, PilotFeedback)
+│   │       ├── routes/           # /api/v1/* (auth, workspaces, orders, finance, billing, …)
+│   │       ├── services/         # business logic (never in controllers) — incl. billingService
 │   │       ├── adapters/         # third-party provider adapters — Phase 4+
 │   │       ├── integrations/     # Phase 4+
 │   │       ├── jobs/             # background jobs — Phase 4+
 │   │       └── utils/
-│   │   └── tests/                # Vitest + Supertest — Phase 1+
+│   │   └── tests/                # Vitest + Supertest — Phases 1–6 (see CHECKLIST.md for counts)
 │   └── client/                   # React app
 │       └── src/
-│           ├── main.jsx          # Phase 0 placeholder page
-│           ├── components/  pages/  hooks/  services/
-│           ├── contexts/  lib/  i18n/       # i18n: EN / FR / AR (RTL) — Phase 1+
+│           ├── main.jsx          # app entry
+│           ├── components/  pages/  hooks/  services/   # incl. Billing page + billing service
+│           ├── contexts/  lib/  i18n/       # i18n: EN / FR / AR (RTL), 1,131 keys, 0 missing
 │           └── public/
 └── packages/
-    └── shared/                   # shared validation / constants (Phase 1+, if needed)
+    └── shared/                   # shared validation / constants / errors / permissions
 ```
 
-Docs not yet written (planned, per the master prompt §22): `docs/PRODUCT_REQUIREMENTS.md`,
-`docs/SYSTEM_ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_DOCUMENTATION.md`.
-They are produced during Phase 1, once schemas and API contracts are defined — not invented in Phase 0.
+All docs are written and current as of Phase 6 (2026-12-10); see
+[docs/CHECKLIST.md](docs/CHECKLIST.md) for per-task status.
 
 ## How to run
-
-**Phase 0 has nothing runnable as a product.** The commands below only verify the skeleton.
 
 ```bash
 # 1. Install (root workspaces + both apps)
@@ -117,19 +121,30 @@ npm run install:all
 
 # 2. Environment (server only for now)
 cp .env.example apps/server/.env
-# Edit apps/server/.env — set a real MONGODB_URI and JWT_SECRET.
-# Without MONGODB_URI the server still starts, but with no database.
+# Edit apps/server/.env — set a real MONGODB_URI and JWT secrets.
+# Tests use mongodb-memory-server and never touch Atlas; local dev can
+# use a local MongoDB or a dedicated Atlas database (see DEPLOYMENT.md —
+# the Atlas cluster/database choice is still Waha's decision).
 
-# 3. Start the stub server (health check only)
+# 3. Start the API server
 npm --prefix apps/server run dev
-# GET http://localhost:5000/health  ->  {"success":true,"status":"ok"}
+# GET http://localhost:5000/health  ->  {"success":true,"status":"ok", ...}
 
-# 4. Client placeholder (once Vite config lands in Phase 1)
+# 4. Start the client
 npm --prefix apps/client run dev
+# Vite serves the React app (default http://localhost:5173) and proxies
+# /api to the local server in dev.
+
+# 5. Tests (server) + client build/lint
+npm --prefix apps/server test
+npm --prefix apps/client run build
+npm --prefix apps/client run lint
 ```
 
-Root scripts (`npm run dev/test/lint/build`) currently **fail honestly with a message**
-explaining Phase 1 is not implemented — they do not fake a passing result.
+Root scripts that work: `npm run dev` (server), `npm test` (server tests),
+`npm run build` (server syntax check). `npm run dev:client` /
+`npm run build:client` still fail honestly with a message (the client
+is run from `apps/client` directly: `npm --prefix apps/client run dev|build`).
 
 ### Environment setup
 
@@ -160,6 +175,9 @@ Never put a real secret in `.env.example`, in git, or in frontend code.
 - [Testing Strategy](docs/TESTING_STRATEGY.md)
 - [Security](docs/SECURITY.md)
 - [Deployment](docs/DEPLOYMENT.md)
+- [Deployment Runbook](docs/DEPLOYMENT_RUNBOOK.md) — how to deploy, check, and roll back
+- [Pilot Onboarding](docs/PILOT_ONBOARDING.md) — pilot checklist and staging access
+- [Launch Readiness](docs/LAUNCH_READINESS.md) — go / no-go report for Waha
 
 ## Licence
 

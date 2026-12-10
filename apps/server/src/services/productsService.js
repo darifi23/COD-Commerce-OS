@@ -407,7 +407,9 @@ export async function getProductPerformance(workspaceId, productId, query = {}, 
   if (query.startDate || query.endDate) {
     match.createdAt = {};
     if (query.startDate) match.createdAt.$gte = new Date(`${query.startDate}T00:00:00.000Z`);
-    if (query.endDate) match.createdAt.$lt = new Date(`${query.endDate}T00:00:00.000Z`);
+    // End day is INCLUSIVE (end of day) — same fix as ordersService
+    // (Phase 6 E2E finding): a range ending today must include today.
+    if (query.endDate) match.createdAt.$lte = new Date(`${query.endDate}T23:59:59.999Z`);
   }
   const [agg] = await Order.aggregate([
     { $match: match },

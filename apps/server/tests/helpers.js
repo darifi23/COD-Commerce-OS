@@ -73,9 +73,7 @@ export async function clearDb() {
   if (!db) return;
   const collections = await db.listCollections().toArray();
   await Promise.all(
-    collections
-      .filter((c) => !c.name.startsWith('system.'))
-      .map((c) => db.collection(c.name).deleteMany({})),
+    collections.filter((c) => !c.name.startsWith('system.')).map((c) => db.collection(c.name).deleteMany({})),
   );
 }
 
@@ -165,6 +163,19 @@ export async function inviteAndJoin(
     invitation: inviteRes.body.data.invitation,
     membership: acceptRes.body.data.membership,
   };
+}
+
+// Change the workspace plan (Owner-only, manual provider). Used by
+// tests whose fixtures exceed the free plan's limits (Phase 6 §6.6).
+export async function upgradePlan(appInstance, owner, workspaceId, planId) {
+  const res = await request(appInstance)
+    .post('/api/v1/billing/subscription/change-plan')
+    .set(authHeaders(owner.cookies, workspaceId))
+    .send({ planId });
+  if (res.status !== 200) {
+    throw new Error(`plan change failed: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return res.body.data.subscription;
 }
 
 // Expire a pending invitation directly in the DB (for expiry tests).

@@ -22,7 +22,13 @@ export const EXPENSE_TYPES = [
   'other',
 ];
 
-export const AD_ALLOCATION_MODES = ['per_order', 'per_delivered_order', 'per_delivered', 'revenue_based', 'manual'];
+export const AD_ALLOCATION_MODES = [
+  'per_order',
+  'per_delivered_order',
+  'per_delivered',
+  'revenue_based',
+  'manual',
+];
 
 export const createExpenseSchema = z
   .object({

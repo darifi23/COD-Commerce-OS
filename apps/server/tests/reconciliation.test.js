@@ -160,7 +160,11 @@ describe('reconciliation', () => {
       expect(o.paymentStatus).toBe('collected');
       expect(o.settledMinor).toBe(0);
     }
-    const reversals = await LedgerEntry.find({ workspaceId: wsId, type: 'settled_cod', amountMinor: { $lt: 0 } }).lean();
+    const reversals = await LedgerEntry.find({
+      workspaceId: wsId,
+      type: 'settled_cod',
+      amountMinor: { $lt: 0 },
+    }).lean();
     expect(reversals).toHaveLength(2);
     expect(reversals.every((e) => e.reversesEntryId)).toBe(true);
     // The original payout record still exists (never edited, only status).
@@ -173,7 +177,10 @@ describe('reconciliation', () => {
 
   it('payouts are Owner/Admin only; Manager gets 403', async () => {
     const { owner, wsId, o1, o2 } = await twoDelivered();
-    const manager = await inviteAndJoin(app, owner, wsId, { email: `mgr-${Date.now()}@example.ma`, role: 'manager' });
+    const manager = await inviteAndJoin(app, owner, wsId, {
+      email: `mgr-${Date.now()}@example.ma`,
+      role: 'manager',
+    });
     const denied = await request(app)
       .post('/api/v1/finance/carrier-payouts')
       .set(authHeaders(manager.cookies, wsId))
@@ -183,9 +190,7 @@ describe('reconciliation', () => {
 
   it('reconciliation alias /api/v1/reconciliation returns the same summary', async () => {
     const { owner, wsId } = await twoDelivered();
-    const res = await request(app)
-      .get('/api/v1/reconciliation')
-      .set(authHeaders(owner.cookies, wsId));
+    const res = await request(app).get('/api/v1/reconciliation').set(authHeaders(owner.cookies, wsId));
     expect(res.status).toBe(200);
     expect(res.body.data.outstandingMinor).toBe(49800);
     expect(res.body.meta.basis).toBe('settled_vs_expected');
@@ -218,9 +223,7 @@ describe('reconciliation', () => {
       .get(`/api/v1/finance/carrier-payouts/${payout.id}`)
       .set(authHeaders(other.cookies, otherWs));
     expect(get.status).toBe(404);
-    const list = await request(app)
-      .get('/api/v1/finance/expenses')
-      .set(authHeaders(other.cookies, otherWs));
+    const list = await request(app).get('/api/v1/finance/expenses').set(authHeaders(other.cookies, otherWs));
     expect(list.status).toBe(200);
     expect(list.body.data.expenses).toHaveLength(0);
     const profit = await profitReport(app, other, otherWs);

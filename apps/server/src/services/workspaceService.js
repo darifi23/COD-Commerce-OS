@@ -13,6 +13,7 @@ import { sha256, randomToken } from '../utils/tokens.js';
 import { writeAudit } from '../utils/audit.js';
 import { publicWorkspace, publicMember, publicInvitation } from '../utils/serializers.js';
 import { parsePagination, buildMeta } from '../../../../packages/shared/src/pagination.js';
+import { checkTeamLimit } from './billingService.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -131,6 +132,12 @@ export async function inviteMember(workspaceId, actor, { email, role }, meta = {
       { field: 'email', message: 'Invitation already pending' },
     ]);
   }
+  // Phase 6 §6.6 — plan seat limit, enforced in the service so a direct
+  // API call cannot exceed it. Seats in use = active members + pending
+  // invitations. It runs AFTER the duplicate/self checks above so a
+  // duplicate invite still reports its specific 409 instead of a
+  // misleading 403 — only a genuinely new seat is limit-checked.
+  await checkTeamLimit(workspaceId);
   const rawToken = randomToken(32);
   const invitation = await WorkspaceInvitation.create({
     workspaceId,

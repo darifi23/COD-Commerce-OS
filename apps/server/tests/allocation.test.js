@@ -92,7 +92,11 @@ describe('allocateAdSpend (unit)', () => {
   });
 
   it('allocation is deterministic across runs', () => {
-    const input = { orders: orders(4, [49800, 24900, 24900, 10000]), totalMinor: 7777, mode: 'revenue_based' };
+    const input = {
+      orders: orders(4, [49800, 24900, 24900, 10000]),
+      totalMinor: 7777,
+      mode: 'revenue_based',
+    };
     const a = allocateAdSpend(input);
     const b = allocateAdSpend(input);
     expect([...a.perOrder.entries()]).toEqual([...b.perOrder.entries()]);
