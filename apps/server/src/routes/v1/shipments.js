@@ -18,6 +18,7 @@ import {
   getShipmentByTracking,
   cancelShipment,
   syncShipment,
+  getShipmentLabel,
 } from '../../services/shipmentsService.js';
 
 const router = Router();
@@ -83,6 +84,22 @@ router.post(
       shipment: await syncShipment(req.workspaceId, req.params.id, req.user),
     }),
   ),
+);
+
+// Shipping label (Sendit: GET /deliveries/getlabels). Returns the PDF
+// bytes when the carrier returns one, else { labelUrl }.
+router.get(
+  '/:id/label',
+  requirePermission(PERMISSIONS.SHIPMENT_READ),
+  asyncHandler(async (req, res) => {
+    const label = await getShipmentLabel(req.workspaceId, req.params.id);
+    if (label?.pdf) {
+      res.set('Content-Type', label.contentType || 'application/pdf');
+      res.set('Content-Disposition', `attachment; filename="label-${req.params.id}.pdf"`);
+      return res.status(200).send(label.pdf);
+    }
+    return sendSuccess(res, { label });
+  }),
 );
 
 export default router;

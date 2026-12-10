@@ -51,7 +51,45 @@ export const updateCarrierSchema = z.object({
 export const createShipmentSchema = z.object({
   orderId: objectId,
   carrierId: objectId.optional(),
+  // Sendit: the district is required per parcel (resolved from the
+  // synced districts; falls back to a unique city match). Neighbourhood
+  // is required for Casablanca/Mohammedia parcels.
+  districtId: z.string().trim().min(1).max(100).optional(),
+  districtName: z.string().trim().min(1).max(200).optional(),
+  neighbourhood: z.string().trim().min(1).max(200).optional(),
 });
+
+export const senditTestParcelSchema = z
+  .object({
+    districtId: z.string().trim().min(1).max(100).optional(),
+    districtName: z.string().trim().min(1).max(200).optional(),
+    city: z.string().trim().min(1).max(200).optional(),
+    neighbourhood: z.string().trim().min(1).max(200).optional(),
+    phone: z.string().trim().min(1).max(30),
+    address: z.string().trim().min(1).max(500).optional(),
+  })
+  .refine((d) => d.districtId || d.districtName || d.city, {
+    message: 'districtId, districtName or city is required',
+    path: ['districtId'],
+  });
+
+export const senditDistrictsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  city: z.string().trim().max(200).optional(),
+  search: z.string().trim().max(100).optional(),
+});
+
+export const senditRatesQuerySchema = z
+  .object({
+    districtId: z.string().trim().min(1).max(100).optional(),
+    districtName: z.string().trim().min(1).max(200).optional(),
+    city: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((d) => d.districtId || d.districtName || d.city, {
+    message: 'districtId, districtName or city is required',
+    path: ['districtId'],
+  });
 
 export const cancelShipmentSchema = z.object({
   reason: z.string().trim().max(500).optional(),

@@ -25,9 +25,34 @@ const shipmentSchema = new Schema(
     trackingNumber: { type: String, default: null },
     externalShipmentId: { type: String, default: null },
     status: { type: String, enum: SHIPMENT_STATUSES, required: true, default: 'created' },
+    // Test parcel (Sendit 1 MAD "TEST — NE PAS RAMASSER"): a test
+    // shipment never enters finance — it is excluded from payout
+    // matching and its delivery never moves the order to `delivered`
+    // (see shipmentsService.applyCarrierStatus). No ledger entry is
+    // ever written for it.
+    isTest: { type: Boolean, default: false },
+    // Sendit district the parcel was addressed to (required per parcel).
+    senditDistrictId: { type: String, default: null },
+    senditDistrictName: { type: String, default: null },
+    // Neighbourhood, required for Casablanca/Mohammedia parcels.
+    neighbourhood: { type: String, default: null },
     codAmountMinor: { type: Number, required: true, min: 0, validate: Number.isInteger },
     currency: { type: String, default: 'MAD' },
-    shippingCostMinor: { type: Number, default: 0, min: 0, validate: Number.isInteger },
+    // What the merchant pays the carrier (integer centimes). Null =
+    // "not reported" — Sendit does not always report a cost at parcel
+    // creation, and null must stay distinguishable from a real 0.00 MAD
+    // cost (see shipmentsService.createShipment). The validator is
+    // null-tolerant for exactly that reason; the default stays 0 for
+    // carriers that always report a cost.
+    shippingCostMinor: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: (v) => v === null || v === undefined || Number.isInteger(v),
+        message: 'Money must be an integer number of minor units',
+      },
+    },
     labelUrl: { type: String, default: null },
     recipientSnapshot: {
       name: { type: String, required: true },

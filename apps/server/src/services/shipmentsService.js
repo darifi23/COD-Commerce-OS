@@ -18,12 +18,15 @@ import mongoose from 'mongoose';
 import { ApiError } from '../../../../packages/shared/src/errors.js';
 import { parsePagination, buildMeta } from '../../../../packages/shared/src/pagination.js';
 import { canTransition } from '../../../../packages/shared/src/orderStatus.js';
+import { normalizeMoroccanPhone } from '../../../../packages/shared/src/phone.js';
 import Order from '../models/Order.js';
 import OrderEvent from '../models/OrderEvent.js';
 import Shipment from '../models/Shipment.js';
 import Carrier from '../models/Carrier.js';
 import { transitionOrder } from './ordersService.js';
 import { buildCarrierAdapter } from './integrationsService.js';
+import { getSenditAdapterForCarrier, resolveDistrict } from './senditService.js';
+import { SENDIT_MAX_COD_MINOR } from '../adapters/carriers/sendit.js';
 import { getOrCreateMockCarrier } from './carriersService.js';
 import { writeAudit } from '../utils/audit.js';
 
@@ -42,8 +45,15 @@ export function publicShipment(s, carrierName = null) {
     status: row.status,
     codAmountMinor: row.codAmountMinor,
     currency: row.currency ?? 'MAD',
-    shippingCostMinor: row.shippingCostMinor ?? 0,
+    // Null = Sendit reported no shipping cost and no synced district
+    // rate exists — deliberately NOT coerced to 0, so "0.00 MAD" (a
+    // real free/zero cost) stays distinguishable from "not reported".
+    shippingCostMinor: row.shippingCostMinor ?? null,
     labelUrl: row.labelUrl ?? null,
+    isTest: row.isTest ?? false,
+    senditDistrictId: row.senditDistrictId ?? null,
+    senditDistrictName: row.senditDistrictName ?? null,
+    neighbourhood: row.neighbourhood ?? null,
     recipientSnapshot: row.recipientSnapshot ?? null,
     lastTrackingAt: row.lastTrackingAt ?? null,
     lastTrackingRaw: row.lastTrackingRaw ?? {},
@@ -84,14 +94,14 @@ export function carrierStatusToShipmentStatus(status) {
   return map[status] ?? null;
 }
 
-export async function createShipment(workspaceId, actor, role, { orderId, carrierId }) {
+export async function createShipment(
+  workspaceId,
+  actor,
+  role,
+  { orderId, carrierId, districtId = null, districtName = null, neighbourhood = null },
+) {
   const order = await Order.findOne({ _id: orderId, workspaceId, deletedAt: null }).exec();
   if (!order) throw ApiError.notFound('Order not found', 'NOT_FOUND');
-  if (order.status !== 'ready_to_ship') {
-    throw new ApiError(409, `Order in status '${order.status}' cannot be shipped`, 'INVALID_TRANSITION', [
-      { field: 'status', message: "Shipment requires status 'ready_to_ship'" },
-    ]);
-  }
   const carrier = carrierId
     ? await Carrier.findOne({ _id: carrierId, workspaceId, deletedAt: null }).exec()
     : await getOrCreateMockCarrier(workspaceId);
@@ -101,7 +111,65 @@ export async function createShipment(workspaceId, actor, role, { orderId, carrie
       { field: 'carrierId', message: 'Carrier is inactive' },
     ]);
   }
-  const adapter = buildCarrierAdapter(carrier.code, {}, carrier.config ?? {}, workspaceId);
+  // Sendit idempotent re-attach (the plugin workaround): a retry after a
+  // lost response returns the existing parcel instead of creating a
+  // duplicate. Checked BEFORE the ready_to_ship gate, so a retry on an
+  // already-shipped order still returns the parcel.
+  if (carrier.code === 'sendit') {
+    const existing = await Shipment.findOne({
+      workspaceId,
+      orderId: order._id,
+      carrierId: carrier._id,
+      deletedAt: null,
+      status: { $ne: 'cancelled' },
+    }).exec();
+    if (existing) {
+      const fresh = await Order.findById(order._id).lean();
+      return {
+        shipment: publicShipment(existing, carrier.name),
+        order: fresh,
+        duplicate: true,
+      };
+    }
+  }
+  if (order.status !== 'ready_to_ship') {
+    throw new ApiError(409, `Order in status '${order.status}' cannot be shipped`, 'INVALID_TRANSITION', [
+      { field: 'status', message: "Shipment requires status 'ready_to_ship'" },
+    ]);
+  }
+  // Sendit constraints, enforced before any provider call (plain
+  // messages, never a silent split or a silent fix-up).
+  let sendit = null;
+  let resolvedDistrict = null;
+  if (carrier.code === 'sendit') {
+    sendit = await getSenditAdapterForCarrier(workspaceId, carrier);
+    if (!sendit.testMode && order.codAmountMinor > SENDIT_MAX_COD_MINOR) {
+      throw ApiError.unprocessable(
+        'Sendit does not accept COD above 5,000 MAD per parcel — split the order or use another carrier',
+        'SENDIT_COD_CAP_EXCEEDED',
+        [
+          {
+            field: 'codAmountMinor',
+            message: 'Sendit maximum COD is 5,000 MAD (500,000 centimes) per parcel',
+          },
+        ],
+      );
+    }
+    if (!normalizeMoroccanPhone(order.customerSnapshot.phone)) {
+      throw ApiError.unprocessable(
+        'Sendit requires a Moroccan phone number in 0XXXXXXXXX format — fix the customer phone on the order',
+        'SENDIT_INVALID_PHONE',
+        [{ field: 'phone', message: 'Moroccan phone number required (0XXXXXXXXX or +212)' }],
+      );
+    }
+    resolvedDistrict = await resolveDistrict(workspaceId, {
+      districtId,
+      districtName,
+      city: order.city,
+      neighbourhood,
+    });
+  }
+  const adapter = sendit?.adapter ?? buildCarrierAdapter(carrier.code, {}, carrier.config ?? {}, workspaceId);
   let created;
   try {
     created = await adapter.createShipment({
@@ -114,13 +182,34 @@ export async function createShipment(workspaceId, actor, role, { orderId, carrie
       },
       codAmountMinor: order.codAmountMinor,
       currency: order.currency,
+      ...(carrier.code === 'sendit'
+        ? {
+            district: {
+              districtId: resolvedDistrict.district.districtId,
+              name: resolvedDistrict.district.name,
+            },
+            neighbourhood: resolvedDistrict.neighbourhood,
+            items: (order.items ?? []).map((it) => ({ name: it.name, quantity: it.quantity, sku: it.sku })),
+            isTest: sendit.testMode,
+          }
+        : {}),
     });
   } catch (err) {
+    // Adapter ApiErrors (422 validation, 502 provider) keep their own
+    // status/code — wrapping a 422 as a 502 would hide the real reason.
+    if (err instanceof ApiError) throw err;
     throw new ApiError(502, `Carrier shipment creation failed: ${err.message}`, 'PROVIDER_ERROR');
   }
   const existingCount = await Shipment.countDocuments({ workspaceId, orderId: order._id });
   const shipmentNumber =
     existingCount === 0 ? `SHP-${order.orderNumber}` : `SHP-${order.orderNumber}-${existingCount + 1}`;
+  // Shipping cost: what Sendit reported at creation, else the synced
+  // district rate (the source of truth for pricing); null when neither
+  // reported anything — never coerced to 0. Test parcels cost nothing
+  // (they are never picked up).
+  const shippingCostMinor = sendit?.testMode
+    ? 0
+    : (created.shippingCostMinor ?? resolvedDistrict?.district.rateMinor ?? null);
   const shipment = await Shipment.create({
     workspaceId,
     orderId: order._id,
@@ -129,10 +218,14 @@ export async function createShipment(workspaceId, actor, role, { orderId, carrie
     trackingNumber: created.trackingNumber,
     externalShipmentId: created.externalShipmentId,
     status: created.status || 'created',
-    codAmountMinor: order.codAmountMinor,
+    codAmountMinor: sendit?.testMode ? 100 : order.codAmountMinor,
     currency: order.currency,
-    shippingCostMinor: created.shippingCostMinor ?? 0,
+    shippingCostMinor,
     labelUrl: created.labelUrl ?? null,
+    isTest: sendit?.testMode ?? false,
+    senditDistrictId: resolvedDistrict?.district.districtId ?? null,
+    senditDistrictName: resolvedDistrict?.district.name ?? null,
+    neighbourhood: resolvedDistrict?.neighbourhood ?? null,
     recipientSnapshot: {
       name: `${order.customerSnapshot.firstName} ${order.customerSnapshot.lastName || ''}`.trim(),
       phone: order.customerSnapshot.phone,
@@ -151,13 +244,15 @@ export async function createShipment(workspaceId, actor, role, { orderId, carrie
   );
   await Order.updateOne(
     { _id: order._id },
-    { $set: { carrierId: carrier._id, outboundShippingCostMinor: shipment.shippingCostMinor } },
+    // The order's cost field stays numeric for profit math (unknown
+    // cost = 0 there); the Shipment itself keeps null = "not reported".
+    { $set: { carrierId: carrier._id, outboundShippingCostMinor: shipment.shippingCostMinor ?? 0 } },
   );
   await writeShipmentEvent(workspaceId, shippedOrder, {
     type: 'shipment_created',
     actor,
     source: 'system',
-    note: `Shipment ${shipmentNumber} created (tracking ${shipment.trackingNumber})`,
+    note: `Shipment ${shipmentNumber} created (tracking ${shipment.trackingNumber})${shipment.isTest ? ' — TEST parcel (1 MAD, never picked up, never enters finance)' : ''}`,
     metadata: { shipmentId: String(shipment._id), trackingNumber: shipment.trackingNumber },
   });
   await writeAudit({
@@ -273,6 +368,16 @@ export async function getShipmentByTracking(workspaceId, trackingNumber) {
   };
 }
 
+/** Adapter for a Carrier row — Sendit resolves credentials from its
+ * integration; other carriers use the (credential-less) registry build. */
+async function adapterForCarrier(workspaceId, carrier) {
+  if (carrier?.code === 'sendit') {
+    const { adapter } = await getSenditAdapterForCarrier(workspaceId, carrier);
+    return adapter;
+  }
+  return buildCarrierAdapter(carrier?.code || 'mock', {}, carrier?.config ?? {}, workspaceId);
+}
+
 export async function cancelShipment(workspaceId, actor, role, id, reason = '') {
   const shipment = await Shipment.findOne({ _id: id, workspaceId, deletedAt: null }).exec();
   if (!shipment) throw ApiError.notFound('Shipment not found', 'NOT_FOUND');
@@ -283,13 +388,14 @@ export async function cancelShipment(workspaceId, actor, role, id, reason = '') 
     throw ApiError.conflict('A delivered shipment cannot be cancelled', 'CONFLICT');
   }
   const carrier = await Carrier.findById(shipment.carrierId).exec();
-  const adapter = buildCarrierAdapter(carrier?.code || 'mock', {}, carrier?.config ?? {}, workspaceId);
+  const adapter = await adapterForCarrier(workspaceId, carrier);
   try {
     await adapter.cancelShipment({
       externalShipmentId: shipment.externalShipmentId,
       trackingNumber: shipment.trackingNumber,
     });
   } catch (err) {
+    if (err instanceof ApiError) throw err;
     throw new ApiError(502, `Carrier cancellation failed: ${err.message}`, 'PROVIDER_ERROR');
   }
   shipment.status = 'cancelled';
@@ -348,6 +454,24 @@ export async function applyCarrierStatus(
     if (target === 'delivered') shipment.deliveredAt = new Date();
     if (target === 'cancelled') shipment.cancelledAt = new Date();
     await shipment.save();
+  }
+  // TEST parcels never enter finance: the shipment status is updated
+  // and an event is written, but the order is NEVER transitioned — no
+  // `delivered`, no collected COD, no delivered_cod ledger entry, no
+  // settlement path. (Test parcels created without an order never reach
+  // here at all.)
+  if (shipment.isTest) {
+    if (!alreadyThere) {
+      const freshOrder = await Order.findOne({ _id: shipment.orderId, workspaceId }).exec();
+      await writeShipmentEvent(workspaceId, freshOrder || order, {
+        type: 'shipment_updated',
+        actor,
+        source,
+        note: `Carrier status: ${target} (TEST parcel ${shipment.trackingNumber} — no finance effect)`,
+        metadata: { shipmentId: String(shipment._id), trackingNumber: shipment.trackingNumber, eventId },
+      });
+    }
+    return { shipment, order, changed: !alreadyThere };
   }
   // Order-level mapping — only through the allowed transition map.
   // delivered / in_transit / delivery_problem are order transitions;
@@ -416,11 +540,12 @@ export async function syncShipment(workspaceId, shipmentId, actor = null) {
   const shipment = await Shipment.findOne({ _id: shipmentId, workspaceId, deletedAt: null }).exec();
   if (!shipment) throw ApiError.notFound('Shipment not found', 'NOT_FOUND');
   const carrier = await Carrier.findById(shipment.carrierId).exec();
-  const adapter = buildCarrierAdapter(carrier?.code || 'mock', {}, carrier?.config ?? {}, workspaceId);
+  const adapter = await adapterForCarrier(workspaceId, carrier);
   let tracking;
   try {
     tracking = await adapter.trackShipment({ trackingNumber: shipment.trackingNumber });
   } catch (err) {
+    if (err instanceof ApiError) throw err;
     throw new ApiError(502, `Carrier tracking failed: ${err.message}`, 'PROVIDER_ERROR');
   }
   const result = await applyCarrierStatus(workspaceId, shipment, tracking.status, {
@@ -439,6 +564,25 @@ export async function syncShipment(workspaceId, shipmentId, actor = null) {
   return publicShipment(result.shipment, carrier?.name ?? null);
 }
 
+export async function getShipmentLabel(workspaceId, id) {
+  const shipment = await Shipment.findOne({ _id: id, workspaceId, deletedAt: null }).exec();
+  if (!shipment) throw ApiError.notFound('Shipment not found', 'NOT_FOUND');
+  const carrier = await Carrier.findById(shipment.carrierId).exec();
+  const adapter = await adapterForCarrier(workspaceId, carrier);
+  try {
+    return await adapter.getLabels({
+      externalShipmentId: shipment.externalShipmentId,
+      trackingNumber: shipment.trackingNumber,
+    });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (String(err?.message || '').includes('does not implement getLabels')) {
+      throw ApiError.notImplemented(`Labels are not available for carrier ${carrier?.code || 'unknown'}`);
+    }
+    throw new ApiError(502, `Carrier label download failed: ${err.message}`, 'PROVIDER_ERROR');
+  }
+}
+
 export default {
   publicShipment,
   createShipment,
@@ -449,4 +593,5 @@ export default {
   cancelShipment,
   applyCarrierStatus,
   syncShipment,
+  getShipmentLabel,
 };

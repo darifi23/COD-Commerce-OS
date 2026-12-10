@@ -8,12 +8,20 @@ import Integration from '../models/Integration.js';
 import { encryptCredentials, decryptCredentials } from '../utils/encryption.js';
 import { MockWhatsAppAdapter } from '../adapters/whatsapp/mock.js';
 import { MetaCloudWhatsAppAdapter } from '../adapters/whatsapp/metaCloud.js';
-import { MockCarrierAdapter } from '../adapters/carriers/mock.js';
+import { createAdapter, hasAdapter } from '../adapters/registry.js';
 import { writeAudit } from '../utils/audit.js';
+import logger from '../utils/logger.js';
 import { enqueue } from '../jobs/queue.js';
 import { publicJob } from './jobsService.js';
 import AuditLog from '../models/AuditLog.js';
 import { parsePagination, buildMeta } from '../../../../packages/shared/src/pagination.js';
+import {
+  ensureWebhookToken,
+  senditWebhookPath,
+  senditDistrictsSyncKey,
+  districtsSyncIsStale,
+  loadSenditIntegration,
+} from './senditService.js';
 
 export function publicIntegration(row) {
   const r = typeof row.toObject === 'function' ? row.toObject() : row;
@@ -35,7 +43,7 @@ export function publicIntegration(row) {
   };
 }
 
-function validateCredentialsFor(provider, credentials = {}) {
+function validateCredentialsFor(provider, credentials = {}, carrierCode = null) {
   if (provider === 'whatsapp') {
     if (!credentials.phoneNumberId || !credentials.accessToken) {
       throw ApiError.badRequest(
@@ -51,10 +59,22 @@ function validateCredentialsFor(provider, credentials = {}) {
   if (provider === 'carrier' && credentials && typeof credentials !== 'object') {
     throw ApiError.badRequest('Carrier credentials must be an object', 'VALIDATION_ERROR');
   }
+  if (provider === 'carrier' && carrierCode === 'sendit') {
+    if (!credentials.publicKey || !credentials.secretKey) {
+      throw ApiError.badRequest(
+        'Sendit credentials require publicKey and secretKey (from the Sendit dashboard → API)',
+        'VALIDATION_ERROR',
+        [
+          { field: 'credentials.publicKey', message: 'Required' },
+          { field: 'credentials.secretKey', message: 'Required' },
+        ],
+      );
+    }
+  }
 }
 
 export async function createIntegration(workspaceId, actor, data) {
-  validateCredentialsFor(data.provider, data.credentials);
+  validateCredentialsFor(data.provider, data.credentials, data.config?.carrierCode ?? null);
   const config = { ...(data.config ?? {}) };
   // phoneNumberId is not a secret — it is also needed to route inbound
   // WhatsApp webhooks to the right workspace, so keep it in config.
@@ -117,7 +137,7 @@ export async function updateIntegration(workspaceId, actor, id, patch) {
   if (patch.config !== undefined) row.config = { ...(row.config ?? {}), ...patch.config };
   if (patch.externalAccountId !== undefined) row.externalAccountId = patch.externalAccountId;
   if (patch.credentials !== undefined) {
-    validateCredentialsFor(row.provider, patch.credentials);
+    validateCredentialsFor(row.provider, patch.credentials, row.config?.carrierCode ?? null);
     row.credentialsCiphertext = encryptCredentials(patch.credentials);
     credentialsChanged = true;
     if (row.provider === 'whatsapp' && patch.credentials?.phoneNumberId) {
@@ -147,11 +167,15 @@ export function buildWhatsAppAdapter(integration, credentials) {
   return new MockWhatsAppAdapter(opts);
 }
 
-export function buildCarrierAdapter(carrierCode, credentials = {}, config = {}, workspaceId = null) {
-  if (carrierCode === 'mock') {
-    return new MockCarrierAdapter({ credentials, config, workspaceId });
+export function buildCarrierAdapter(carrierCode, credentials = {}, config = {}, workspaceId = null, opts = {}) {
+  // Carrier adapters are registered in adapters/registry.js
+  // ('carrier:mock', 'carrier:sendit'). An unknown code throws — a
+  // caller must never silently fall back to another carrier's adapter.
+  const key = `carrier:${String(carrierCode || 'mock').toLowerCase()}`;
+  if (!hasAdapter(key)) {
+    throw ApiError.notImplemented(`No carrier adapter is implemented for code: ${carrierCode}`);
   }
-  throw ApiError.notImplemented(`No carrier adapter is implemented for code: ${carrierCode}`);
+  return createAdapter(key, { credentials, config, workspaceId, fetchImpl: opts.fetchImpl ?? null });
 }
 
 export async function healthCheckIntegration(workspaceId, actor, id) {
@@ -186,6 +210,25 @@ export async function healthCheckIntegration(workspaceId, actor, id) {
       entityId: String(row._id),
       after: { provider: row.provider, adapter: row.adapter, detail: health.detail ?? null },
     });
+    // Sendit: keep the district/rate list current. A passing health
+    // check with a missing or week-old list enqueues the districts
+    // sync (best effort — a failed enqueue never fails the connect).
+    if (row.provider === 'carrier' && (row.config?.carrierCode || 'mock') === 'sendit') {
+      try {
+        if (await districtsSyncIsStale(workspaceId)) {
+          await enqueue(
+            'sendit.districts_sync',
+            { workspaceId },
+            { workspaceId, attempts: 3, idempotencyKey: senditDistrictsSyncKey(workspaceId) },
+          );
+        }
+      } catch (err) {
+        // Best effort only; the manual sync trigger remains available.
+        logger.warn('Sendit districts sync could not be enqueued after health check', {
+          message: err.message,
+        });
+      }
+    }
   } else {
     row.status = 'error';
     // Never store a provider error verbatim if it could contain a secret;
@@ -287,6 +330,62 @@ export async function listCarrierWebhookSecrets() {
   return secrets;
 }
 
+/**
+ * Sendit webhook tokens (one per workspace Sendit integration). The
+ * Sendit webhook URL carries its token (?token=…); a request whose
+ * token does not match one of these exactly is rejected (see
+ * webhookService.verifySenditWebhookToken).
+ */
+export async function listSenditWebhookTokens() {
+  const rows = await Integration.find({ provider: 'carrier', 'config.carrierCode': 'sendit' })
+    .select('+credentialsCiphertext')
+    .exec();
+  const tokens = [];
+  for (const row of rows) {
+    try {
+      const creds = decryptIntegrationCredentials(row);
+      if (creds?.webhookToken) tokens.push({ workspaceId: String(row.workspaceId), token: creds.webhookToken });
+    } catch {
+      // See listWhatsAppAppSecrets.
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Manual districts-sync trigger (Owner/Admin): enqueues
+ * `sendit.districts_sync`. Requires a connected Sendit integration.
+ */
+export async function enqueueSenditDistrictsSync(workspaceId, actor) {
+  const found = await loadSenditIntegration(workspaceId);
+  if (!found) {
+    throw ApiError.unprocessable('No Sendit integration configured', 'UNPROCESSABLE', [
+      { field: 'provider', message: 'Connect Sendit first' },
+    ]);
+  }
+  if (found.row.status !== 'connected') {
+    throw ApiError.unprocessable(
+      `Sendit integration is not connected (status: ${found.row.status}) — run a health check first`,
+      'UNPROCESSABLE',
+      [{ field: 'provider', message: 'Sendit integration is not connected' }],
+    );
+  }
+  const job = await enqueue(
+    'sendit.districts_sync',
+    { workspaceId },
+    { workspaceId, attempts: 3, idempotencyKey: senditDistrictsSyncKey(workspaceId) },
+  );
+  await writeAudit({
+    workspaceId,
+    actor,
+    action: 'sendit.districts_sync_started',
+    entityType: 'Integration',
+    entityId: String(found.row._id),
+    after: { jobId: String(job._id) },
+  });
+  return { job: publicJob(job) };
+}
+
 // ---------------------------------------------------------------------------
 // Provider-keyed routes (API docs §12.2) — the documented contract the
 // frontend is built against. The id-keyed CRUD above stays as the admin
@@ -308,7 +407,15 @@ export function parseProviderKey(key) {
 
 // Field names the connect form sends that are secrets (encrypted at rest);
 // everything else in `config` is non-secret provider config.
-const SECRET_CONFIG_FIELDS = new Set(['accessToken', 'apiKey', 'appSecret', 'webhookSecret']);
+const SECRET_CONFIG_FIELDS = new Set([
+  'accessToken',
+  'apiKey',
+  'appSecret',
+  'webhookSecret',
+  'publicKey',
+  'secretKey',
+  'webhookToken',
+]);
 
 async function findIntegrationByProvider(workspaceId, provider) {
   return Integration.findOne({ workspaceId, provider }).exec();
@@ -342,29 +449,54 @@ export async function connectIntegrationByProvider(workspaceId, actor, providerK
     credentials.phoneNumberId = cfg.phoneNumberId;
   }
   if (provider === 'carrier') cfg.carrierCode = code || cfg.carrierCode || 'mock';
+  // The carrier adapter follows the carrier code (mock/sendit). A
+  // re-connect to a different carrier code switches the adapter; a
+  // re-connect to the same code keeps the existing adapter row.
+  const carrierAdapter = provider === 'carrier' ? cfg.carrierCode : 'mock';
   const name =
     provider === 'whatsapp'
       ? 'WhatsApp Business'
       : cfg.carrierCode === 'mock'
         ? 'Mock Carrier'
-        : `Carrier — ${cfg.carrierCode}`;
+        : cfg.carrierCode === 'sendit'
+          ? 'Sendit'
+          : `Carrier — ${cfg.carrierCode}`;
   const existing = await findIntegrationByProvider(workspaceId, provider);
-  // A re-connect keeps the existing adapter: forcing 'mock' here would
-  // silently downgrade a real adapter (e.g. meta_cloud) that was set
-  // via the id-keyed API. New integrations default to 'mock'.
-  const integration = existing
-    ? await updateIntegration(workspaceId, actor, String(existing._id), {
-        name,
-        config: cfg,
-        credentials,
-      })
-    : await createIntegration(workspaceId, actor, {
-        provider,
-        name,
-        adapter: 'mock',
-        config: cfg,
-        credentials,
-      });
+  let integration;
+  if (existing) {
+    // Preserve the Sendit webhook token across re-connects (a fresh
+    // token would invalidate the URL saved in the Sendit dashboard).
+    if (provider === 'carrier' && cfg.carrierCode === 'sendit') {
+      const prev = await loadWithCredentials(workspaceId, String(existing._id));
+      const prevCreds = decryptIntegrationCredentials(prev);
+      if (prevCreds?.webhookToken && !credentials.webhookToken) {
+        credentials.webhookToken = prevCreds.webhookToken;
+      }
+    }
+    const patch = { name, config: cfg, credentials };
+    if (provider === 'carrier' && (existing.config?.carrierCode || 'mock') !== cfg.carrierCode) {
+      patch.adapter = carrierAdapter;
+    }
+    integration = await updateIntegration(workspaceId, actor, String(existing._id), patch);
+  } else {
+    integration = await createIntegration(workspaceId, actor, {
+      provider,
+      name,
+      adapter: carrierAdapter,
+      config: cfg,
+      credentials,
+    });
+  }
+  // Sendit: the webhook URL carries a per-workspace token — generate it
+  // once (stored encrypted with the other credentials) so the merchant
+  // can save the URL in their Sendit dashboard.
+  let webhookUrl = null;
+  if (provider === 'carrier' && cfg.carrierCode === 'sendit') {
+    const row = await loadWithCredentials(workspaceId, integration.id);
+    const creds = decryptIntegrationCredentials(row);
+    const token = await ensureWebhookToken(row, creds);
+    webhookUrl = senditWebhookPath(token);
+  }
   const { integration: checked, health } = await healthCheckIntegration(workspaceId, actor, integration.id);
   if (health.status !== 'connected') {
     throw new ApiError(
@@ -373,7 +505,7 @@ export async function connectIntegrationByProvider(workspaceId, actor, providerK
       'PROVIDER_ERROR',
     );
   }
-  return { integration: checked, health };
+  return { integration: checked, health, ...(webhookUrl ? { webhookUrl } : {}) };
 }
 
 export async function disconnectIntegrationByProvider(workspaceId, actor, providerKey) {
@@ -428,6 +560,12 @@ export async function syncIntegrationByProvider(workspaceId, actor, providerKey,
       [{ field: 'provider', message: 'Integration not connected' }],
     );
   }
+  // Sendit districts sync: kind=districts refreshes the district/rate
+  // list (weekly in the official plugin); the default carrier sync
+  // pulls tracking state for open shipments.
+  if (provider === 'carrier' && kind === 'districts' && (existing.config?.carrierCode || 'mock') === 'sendit') {
+    return enqueueSenditDistrictsSync(workspaceId, actor);
+  }
   const job = await enqueue(
     'integration.sync',
     { workspaceId, provider, kind: kind || null },
@@ -461,6 +599,10 @@ function integrationLogMessage(row) {
       return 'Disconnected — credentials deleted';
     case 'integration.sync_started':
       return 'Sync started';
+    case 'sendit.districts_sync_started':
+      return 'Sendit districts sync started';
+    case 'sendit.test_parcel_created':
+      return `Sendit test parcel created (code ${a.code || '?'}) — 1 MAD, not for pickup`;
     case 'whatsapp.template_created':
       return `Template "${a.name || '?'}" submitted (${a.language || ''}, ${a.category || ''})`;
     case 'whatsapp.message_sent':
@@ -517,6 +659,8 @@ export default {
   findWhatsAppIntegrationByPhoneNumberId,
   listWhatsAppAppSecrets,
   listCarrierWebhookSecrets,
+  listSenditWebhookTokens,
+  enqueueSenditDistrictsSync,
   parseProviderKey,
   connectIntegrationByProvider,
   disconnectIntegrationByProvider,

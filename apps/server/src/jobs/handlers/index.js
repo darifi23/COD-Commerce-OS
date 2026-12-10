@@ -6,12 +6,14 @@
 import { deliverWhatsAppMessage } from './whatsappSend.js';
 import { syncShipmentTracking } from './carrierSync.js';
 import { syncIntegration } from './integrationSync.js';
+import { syncSenditDistrictsJob } from './senditDistrictsSync.js';
 import { runAutomation } from './automationRun.js';
 
 export const HANDLERS = Object.freeze({
   'whatsapp.send': deliverWhatsAppMessage,
   'carrier.sync': syncShipmentTracking,
   'integration.sync': syncIntegration,
+  'sendit.districts_sync': syncSenditDistrictsJob,
   'automation.run': runAutomation,
 });
 

@@ -11,16 +11,73 @@ import { requireAuth } from '../../middleware/auth.js';
 import { workspaceScope } from '../../middleware/workspaceScope.js';
 import { requirePermission, requireRole, PERMISSIONS } from '../../middleware/permissions.js';
 import { validate } from '../../middleware/validate.js';
-import { createCarrierSchema, updateCarrierSchema } from '../../validation/integrations.js';
+import {
+  createCarrierSchema,
+  updateCarrierSchema,
+  senditTestParcelSchema,
+  senditDistrictsQuerySchema,
+  senditRatesQuerySchema,
+} from '../../validation/integrations.js';
 import {
   createCarrier,
   getCarrier,
   updateCarrier,
   listCarriersMerged,
 } from '../../services/carriersService.js';
+import {
+  listSenditDistricts,
+  lookupSenditRate,
+  createTestParcel,
+  getSenditWebhookUrl,
+} from '../../services/senditService.js';
+import { enqueueSenditDistrictsSync } from '../../services/integrationsService.js';
 
 const router = Router();
 router.use(requireAuth, workspaceScope);
+
+// --- Sendit (first live carrier) — before /:id so 'sendit' is never
+// treated as a carrier id. Rates come from the synced districts, never
+// from a hardcoded tariff. ---
+const senditRead = requirePermission(PERMISSIONS.SHIPMENT_READ, PERMISSIONS.INTEGRATION_READ);
+
+router.get(
+  '/sendit/districts',
+  senditRead,
+  validate(senditDistrictsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => sendSuccess(res, await listSenditDistricts(req.workspaceId, req.query))),
+);
+
+router.get(
+  '/sendit/rates',
+  senditRead,
+  validate(senditRatesQuerySchema, 'query'),
+  asyncHandler(async (req, res) =>
+    sendSuccess(res, { rate: await lookupSenditRate(req.workspaceId, req.query) }),
+  ),
+);
+
+router.post(
+  '/sendit/districts/sync',
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) =>
+    sendSuccess(res, await enqueueSenditDistrictsSync(req.workspaceId, req.user), 202),
+  ),
+);
+
+router.post(
+  '/sendit/test-parcel',
+  requireRole('owner', 'admin'),
+  validate(senditTestParcelSchema),
+  asyncHandler(async (req, res) =>
+    sendSuccess(res, { testParcel: await createTestParcel(req.workspaceId, req.user, req.body) }, 201),
+  ),
+);
+
+router.get(
+  '/sendit/webhook-url',
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => sendSuccess(res, await getSenditWebhookUrl(req.workspaceId, req))),
+);
 
 router.get(
   '/',

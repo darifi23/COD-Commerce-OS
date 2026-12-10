@@ -88,7 +88,8 @@ export async function enqueue(name, payload = {}, opts = {}) {
     throw ApiError.badRequest(`Unknown job type: ${name}`, 'VALIDATION_ERROR', [
       {
         field: 'name',
-        message: 'Known job types: whatsapp.send, carrier.sync, integration.sync, automation.run',
+        message:
+          'Known job types: whatsapp.send, carrier.sync, integration.sync, sendit.districts_sync, automation.run',
       },
     ]);
   }

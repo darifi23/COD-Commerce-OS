@@ -24,18 +24,22 @@ import Message from '../models/Message.js';
 import Customer from '../models/Customer.js';
 import { WhatsAppAdapter } from '../adapters/whatsapp/base.js';
 import { MockCarrierAdapter, normaliseMockStatus } from '../adapters/carriers/mock.js';
+import { SenditCarrierAdapter } from '../adapters/carriers/sendit.js';
 import { verifyHmacSha256Signature } from '../utils/webhookSignature.js';
 import {
   findWhatsAppIntegrationByPhoneNumberId,
   listWhatsAppAppSecrets,
   listCarrierWebhookSecrets,
+  listSenditWebhookTokens,
 } from './integrationsService.js';
 import { getOrCreateConversation } from './whatsappService.js';
 import { applyCarrierStatus } from './shipmentsService.js';
+import Order from '../models/Order.js';
 import logger from '../utils/logger.js';
 
 const waAdapter = new WhatsAppAdapter();
 const mockCarrier = new MockCarrierAdapter();
+const senditCarrier = new SenditCarrierAdapter();
 
 /**
  * Atomically claim a provider event. Returns { isNew, record } — true
@@ -217,7 +221,8 @@ export async function verifyCarrierWebhook(provider, rawBody, signature) {
   return secrets.some((secret) => verifyHmacSha256Signature(rawBody, signature, secret));
 }
 
-export async function processCarrierWebhook(provider, rawBody, signature) {
+export async function processCarrierWebhook(provider, rawBody, signature, opts = {}) {
+  if (provider === 'sendit') return processSenditWebhook(rawBody, signature, opts);
   if (provider !== 'mock') {
     // No live carrier adapter exists in Phase 4 — an unknown provider
     // cannot be verified, so it is rejected, not processed.
@@ -277,11 +282,129 @@ export async function processCarrierWebhook(provider, rawBody, signature) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Sendit
+// ---------------------------------------------------------------------------
+
+/**
+ * Verify a Sendit webhook. Sendit authenticates by the token in the
+ * webhook URL (?token=…) — it must match a workspace's Sendit
+ * integration token EXACTLY (constant-time). An HMAC signature
+ * (X-Carrier-Signature, CARRIER_WEBHOOK_SECRET) is accepted as an
+ * alternative when one is configured. With no token configured
+ * anywhere, production fails CLOSED ([FIX 6.1]); outside production
+ * the dev fallback accepts with a warning, like the other carriers.
+ */
+export async function verifySenditWebhook(token, signature, rawBody) {
+  const tokens = await listSenditWebhookTokens();
+  if (token && tokens.length > 0) {
+    const match = tokens.some(({ token: expected }) => {
+      const a = Buffer.from(String(token), 'utf8');
+      const b = Buffer.from(String(expected), 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+    if (match) return true;
+  }
+  if (signature) {
+    const secrets = [];
+    if (process.env.CARRIER_WEBHOOK_SECRET) secrets.push(process.env.CARRIER_WEBHOOK_SECRET);
+    secrets.push(...(await listCarrierWebhookSecrets()));
+    if (secrets.length > 0 && secrets.some((s) => verifyHmacSha256Signature(rawBody, signature, s))) {
+      return true;
+    }
+  }
+  if (tokens.length === 0) {
+    if (env.NODE_ENV === 'production') {
+      logger.warn('Sendit webhook rejected: no webhook token configured (production fail-closed)');
+      return false;
+    }
+    logger.warn('Sendit webhook accepted without token verification (no Sendit integration configured)');
+    return true;
+  }
+  return false;
+}
+
+export async function processSenditWebhook(rawBody, signature, opts = {}) {
+  const verified = await verifySenditWebhook(opts.token ?? null, signature, rawBody);
+  if (!verified) {
+    logger.warn('Sendit webhook rejected: invalid or missing token/signature');
+    throw ApiError.unauthorized('Invalid webhook token or signature', 'UNAUTHENTICATED');
+  }
+  let payload;
+  const rawText = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody ?? '');
+  if (rawText.trim()) {
+    try {
+      payload = JSON.parse(rawText);
+    } catch {
+      throw ApiError.badRequest('Invalid webhook JSON', 'VALIDATION_ERROR');
+    }
+  } else if (opts.body && typeof opts.body === 'object') {
+    // Sendit may send the notification as a form (plugin changelog
+    // v2.2.11) — express.urlencoded parsed it into req.body.
+    payload = opts.body;
+  } else {
+    throw ApiError.badRequest('Invalid webhook JSON', 'VALIDATION_ERROR');
+  }
+  const event = senditCarrier.normaliseWebhookEvent(payload);
+  if (!event.trackingNumber && !event.reference) {
+    return { processed: false, duplicate: false, reason: 'No parcel code or reference in payload' };
+  }
+  if (!event.status) {
+    return { processed: false, duplicate: false, reason: `Unknown Sendit status: ${event.statusRaw}` };
+  }
+  let shipment = null;
+  if (event.trackingNumber) {
+    shipment = await Shipment.findOne({ trackingNumber: event.trackingNumber, deletedAt: null }).exec();
+  }
+  if (!shipment && event.reference) {
+    // Fall back to the order reference (Sendit `reference`).
+    const order = await Order.findOne({ orderNumber: event.reference, deletedAt: null })
+      .select('_id workspaceId')
+      .lean();
+    if (order) {
+      shipment = await Shipment.findOne({ orderId: order._id, deletedAt: null })
+        .sort({ createdAt: -1 })
+        .exec();
+    }
+  }
+  if (!shipment) {
+    // 200, not 404 — carriers retry on non-2xx; a retry storm helps no one.
+    logger.warn(`Sendit webhook for unknown parcel: ${event.trackingNumber ?? event.reference}`);
+    return { processed: false, duplicate: false, reason: 'Unknown tracking number' };
+  }
+  const workspaceKey = String(shipment.workspaceId);
+  const eventId =
+    event.eventId ||
+    `sha256:${crypto.createHash('sha256').update(rawText || JSON.stringify(payload)).digest('hex')}`;
+  const { isNew } = await claimWebhookEvent('sendit', workspaceKey, eventId, {
+    trackingNumber: event.trackingNumber,
+    reference: event.reference,
+    status: event.status,
+  });
+  if (!isNew) {
+    return { processed: true, duplicate: true, trackingNumber: event.trackingNumber };
+  }
+  const result = await applyCarrierStatus(workspaceKey, shipment, event.status, {
+    actor: null,
+    source: 'carrier_webhook',
+    eventId,
+  });
+  return {
+    processed: true,
+    duplicate: false,
+    trackingNumber: event.trackingNumber,
+    shipmentStatus: result.shipment.status,
+    changed: result.changed,
+  };
+}
+
 export default {
   claimWebhookEvent,
   verifyWhatsAppWebhook,
   verifyWhatsAppChallenge,
   processWhatsAppWebhook,
   verifyCarrierWebhook,
+  verifySenditWebhook,
   processCarrierWebhook,
+  processSenditWebhook,
 };

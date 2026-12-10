@@ -24,6 +24,7 @@ import { validate } from '../../middleware/validate.js';
 import { auditMeta, writeAudit } from '../../utils/audit.js';
 import { publicExpense, publicLedgerEntry, publicPayout } from '../../utils/serializers.js';
 import * as financeService from '../../services/financeService.js';
+import { importSenditStatement } from '../../services/senditService.js';
 import { computeProfitReport, profitByDimension } from '../../services/profitService.js';
 import Order from '../../models/Order.js';
 import {
@@ -395,6 +396,27 @@ router.post(
   asyncHandler(async (req, res) => {
     const payout = await financeService.createPayout(req.workspaceId, req.user, req.body, auditMeta(req));
     return sendSuccess(res, { payout: publicPayout(payout) }, 201);
+  }),
+);
+
+// Sendit remittance-statement import. Sendit has NO settlement API —
+// this CSV is the settlement source. Lines match by delivery code
+// (Sendit code) or order reference and settle exactly like the manual
+// CarrierPayout flow: partial / full / double-settle lines are
+// rejected and reported as exceptions, never settled silently.
+// Columns: deliveryCode|code|trackingNumber, orderReference|orderNumber,
+// amountMinor|amount_mad, payoutReference, payoutDate (query/body).
+router.post(
+  '/carrier-payouts/import/sendit',
+  ownerAdmin,
+  uploadCsv,
+  validate(payoutImportQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return sendError(res, 400, 'A CSV file is required', 'VALIDATION_ERROR');
+    const text = req.file.buffer.toString('utf-8');
+    const payoutDate = req.query.payoutDate || req.body?.payoutDate || null;
+    const result = await importSenditStatement(req.workspaceId, req.user, { csvText: text, payoutDate });
+    return sendSuccess(res, result, 202);
   }),
 );
 

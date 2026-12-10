@@ -13,6 +13,7 @@ import Expense from '../models/Expense.js';
 import CarrierPayout from '../models/CarrierPayout.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import Order from '../models/Order.js';
+import Shipment from '../models/Shipment.js';
 import Workspace from '../models/Workspace.js';
 import { writeLedgerEntry } from '../utils/ledger.js';
 import { writeAudit } from '../utils/audit.js';
@@ -401,6 +402,23 @@ export async function createPayout(workspaceId, actor, data, meta = {}) {
     seenOrderIds.add(orderId);
     const order = await Order.findOne({ _id: alloc.orderId, workspaceId, deletedAt: null });
     if (!order) throw ApiError.notFound(`Order ${orderId} not found`, 'NOT_FOUND');
+    // Test parcels never enter finance: an order shipped as a Sendit
+    // test parcel ("TEST — NE PAS RAMASSER", 1 MAD) can never be settled.
+    const testShipment = await Shipment.findOne({
+      workspaceId,
+      orderId: order._id,
+      isTest: true,
+      deletedAt: null,
+    })
+      .select('_id')
+      .lean();
+    if (testShipment) {
+      throw ApiError.unprocessable(
+        `Order ${order.orderNumber} was shipped as a test parcel — test parcels never enter finance`,
+        'UNPROCESSABLE',
+        [{ field: 'allocations', message: 'Test parcels are never settled' }],
+      );
+    }
     if (order.status !== 'delivered') {
       throw ApiError.unprocessable(
         `Order ${order.orderNumber} is '${order.status}', not delivered — only delivered orders can be settled`,

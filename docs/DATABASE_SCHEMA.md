@@ -596,8 +596,11 @@ supports split shipments later).
 | `status` | String, enum `['created','label_printed','picked_up','in_transit','out_for_delivery','delivery_problem','delivered','returned_to_sender','cancelled']` | required, default `'created'` | Mirrors carrier state; `Orders.shippingStatus` is updated from this |
 | `codAmountMinor` | Number (integer) | required | Amount the carrier collects (copied from `Orders.codAmountMinor`) |
 | `currency` | String | default `'MAD'` | |
-| `shippingCostMinor` | Number (integer) | default `0` | What the merchant pays (copies to `Orders.outboundShippingCostMinor` on creation) |
+| `shippingCostMinor` | Number (integer) \| `null` | default `0` | What the merchant pays (`null` = not reported by the carrier and no synced rate exists — distinct from a real `0.00 MAD` cost; copies to `Orders.outboundShippingCostMinor` as `0` when unknown) |
 | `labelUrl` | String | optional | S3 URL of the carrier label |
+| `isTest` | Boolean | default `false` | Sendit test parcel (1 MAD "TEST — NE PAS RAMASSER"): never enters finance — its delivery never moves the order to `delivered`, and payout matching rejects it |
+| `senditDistrictId` / `senditDistrictName` | String | optional | Sendit district the parcel was addressed to |
+| `neighbourhood` | String | optional | Neighbourhood (required for Casablanca/Mohammedia parcels) |
 | `recipientSnapshot` | subdocument `{ name, phone, city, address }` | required | Frozen at shipment creation |
 | `weightGrams` | Number (integer) | optional | |
 | `lastTrackingAt` | Date | default `null` | Last successful carrier sync |
@@ -632,9 +635,35 @@ Credentials are **referenced, never stored in plaintext** (§0.5 / §6.5 compani
 **Indexes:** `{ workspaceId: 1, code: 1 }` **unique** (one config per carrier per
 workspace); `{ workspaceId: 1, status: 1 }`.
 
-**Decisions / risks:** the first carrier is chosen in Phase 4 after sandbox
-verification (see `SYSTEM_ARCHITECTURE.md` §14 R2). Until then this collection
-holds configuration only — no adapter is claimed to work until tested.
+**Decisions / risks:** the first carrier is Sendit (chosen 2026-12-10). The
+adapter is implemented and tested against mocked HTTP only
+(`tests/sendit.test.js`, 46 tests) — it has NEVER been exercised against
+live Sendit (no merchant account or keys exist yet), so no live behaviour
+is claimed until Waha provides the account + keys and the first live
+health check / test parcel runs.
+
+### 12.1 SenditDistrict (Sendit addition)
+
+The synced Sendit district/rate list — the SOURCE OF TRUTH for Sendit
+rates. Fetched from `GET /districts` on connect and refreshed weekly
+(job `sendit.districts_sync`). The Casablanca tariff from research
+(19 DH Casa / 35 DH big cities / 39–45 DH remote) is REFERENCE ONLY
+and is never hardcoded anywhere.
+
+| Field | Type | Required / Default | Notes |
+|---|---|---|---|
+| `workspaceId` | ObjectId → `Workspace` | required | |
+| `districtId` | String | required | Sendit's own district id/code |
+| `name` | String | required | District name (Latin) |
+| `nameAr` | String | optional | Arabic name, when Sendit reports one |
+| `city` | String | optional | City the district belongs to |
+| `rateMinor` | Number (integer) \| `null` | default `null` | Shipping rate in centimes as reported by Sendit; `null` = not reported (never a hardcoded fallback) |
+| `deliveryDaysMin` / `deliveryDaysMax` | Number | default `null` | Delivery window in days, parsed from Sendit's `delivery_time` (e.g. "24-48h" → 1–2) |
+| `isNeighbourhood` | Boolean | default `false` | `true` when the city is Casablanca or Mohammedia — Sendit lists those districts as neighbourhoods |
+| `syncedAt` | Date | default `null` | Last successful sync |
+
+**Indexes:** `{ workspaceId: 1, districtId: 1 }` **unique**;
+`{ workspaceId: 1, city: 1 }`; `{ workspaceId: 1, name: 1 }`.
 
 ---
 
@@ -1012,7 +1041,7 @@ Meta, AI provider, email, billing). Credentials are encrypted, never plaintext.
 | `workspaceId` | ObjectId → `Workspace` | required | |
 | `provider` | String, enum `['whatsapp','carrier','youcan','shopify','meta_capi','email','other']` | required | One row per workspace + provider (unique index). `carrier` rows carry the carrier code in `config.carrierCode`. |
 | `name` | String, trim, maxlength 120 | required | Display name, e.g. `WhatsApp — BaloBali` |
-| `adapter` | String | default `'mock'` | Which adapter serves the integration: `'mock'` (labelled test adapter) or `'meta_cloud'` for real WhatsApp Cloud API. |
+| `adapter` | String | default `'mock'` | Which adapter serves the integration: `'mock'` (labelled test adapter), `'sendit'` for the Sendit carrier (first live carrier, chosen 2026-12-10 — implemented and tested against mocked HTTP only, never exercised live), or `'meta_cloud'` for real WhatsApp Cloud API. |
 | `status` | String, enum `['not_connected','pending_verification','connected','error']` | required, default `'pending_verification'` | Implemented enum (Phase 4 brief; the draft's `connected/disconnected/error/pending` is superseded — see Appendix F). `error` = last health check / sync failed; surfaced in the UI with the last error. |
 | `config` | Mixed (bounded, non-secret) | default `{}` | Template IDs, store URL, model name, webhook URL, scopes — anything that is **not** a secret. WhatsApp `phoneNumberId` lives here (also in credentials for validation). |
 | `credentialsCiphertext` | String (`select: false`) | default `null` | AES-256-GCM ciphertext of the secret JSON (API key / token / app secret). Key from env `INTEGRATION_ENCRYPTION_KEY` (preferred) or `SECRETS_ENCRYPTION_KEY` (alias). **Never returned by any API**; only the adapter layer decrypts it, in memory, per call |

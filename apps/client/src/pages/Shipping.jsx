@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Package, RefreshCw, Truck, XCircle } from 'lucide-react'
@@ -33,6 +33,21 @@ import {
 import { apiErrorMessage, formatDate, formatDateTime, formatMoney } from '../lib/utils'
 
 // Shipping (Phase 4, task 4.8) — docs/API_DOCUMENTATION.md §9.1.
+// Sendit (first live carrier, chosen 2026-12-10): the detail modal
+// shows a Sendit block (delivery code, status, label, destination
+// city, rate as reported by Sendit for that parcel — never a fixed
+// tariff) for shipments whose carrier row has code 'sendit', and the
+// create form warns about Sendit's 5,000 MAD per-parcel COD cap when
+// Sendit is the chosen carrier. The district row and the test-parcel
+// badge render from the serialized shipment (publicShipment exposes
+// senditDistrictName / isTest). OPEN GAP (QA 2026-12-10): the backend
+// routes exist — GET /carriers/sendit/districts, GET
+// /carriers/sendit/rates, POST /carriers/sendit/test-parcel — but this
+// page does not call them yet, so the create form has no district
+// picker and a Sendit parcel cannot be given a district from the UI
+// (POST /shipments accepts districtId/districtName, but the form
+// never sends one). Until the picker lands, Sendit parcels can only
+// be created via the API with an explicit district.
 // Every row, status and tracking event comes from the backend; the
 // tracking timeline is GET /shipments/:id `events`. Create posts
 // { orderId, carrierId? } and moves the order ready_to_ship → shipped
@@ -70,7 +85,11 @@ function ShipmentStatusBadge({ status }) {
   return <Badge variant={variant}>{text}</Badge>
 }
 
-function ShipmentDetailModal({ shipment, onClose }) {
+// Sendit caps COD at 5,000 MAD per parcel (Sendit research
+// 2026-12-10). Integer centimes, like all money in this app.
+export const SENDIT_MAX_COD_MINOR = 500000
+
+function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
   const { role } = useWorkspace()
@@ -91,6 +110,10 @@ function ShipmentDetailModal({ shipment, onClose }) {
   })
   const detail = detailQuery.data?.shipment ?? detailQuery.data ?? shipment
   const events = detailQuery.data?.events ?? detail?.events ?? []
+  // A shipment is a Sendit shipment when its carrierId is a carrier
+  // row with code 'sendit' (GET /carriers) — never by guessing from
+  // a tracking-number prefix or a display name.
+  const isSendit = Boolean(senditCarrierIds?.has(detail.carrierId))
 
   const sync = useMutation({
     mutationFn: () => shipmentService.sync(shipment.id),
@@ -167,7 +190,55 @@ function ShipmentDetailModal({ shipment, onClose }) {
                 <dd>{detail.updatedAt ? formatDateTime(detail.updatedAt, { locale }) : '—'}</dd>
               </div>
             </dl>
-            {detail.labelUrl ? (
+            {isSendit ? (
+              <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-ink-700">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('shipping.sendit.title')}</h3>
+                  {detail.isTest === true ? (
+                    <Badge variant="warning">{t('shipping.sendit.testParcel')}</Badge>
+                  ) : null}
+                </div>
+                <dl className="space-y-1 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t('shipping.sendit.deliveryCode')}</dt>
+                    <dd className="font-mono font-medium text-slate-700 dark:text-slate-200">{detail.trackingNumber || '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t('shipping.status')}</dt>
+                    <dd><ShipmentStatusBadge status={detail.status} /></dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t('shipping.sendit.destinationCity')}</dt>
+                    <dd className="font-medium text-slate-700 dark:text-slate-200">
+                      {detail.recipientSnapshot?.city || t('common.notAvailable')}
+                    </dd>
+                  </div>
+                  {detail.senditDistrictName || detail.senditDistrictId ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">{t('shipping.sendit.district')}</dt>
+                      <dd className="font-medium text-slate-700 dark:text-slate-200">
+                        {detail.senditDistrictName || detail.senditDistrictId}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t('shipping.sendit.rate')}</dt>
+                    <dd className="font-medium text-slate-700 dark:text-slate-200">
+                      {formatMoney(detail.shippingCostMinor ?? 0, 'MAD', locale)}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{t('shipping.sendit.rateHint')}</p>
+                {detail.labelUrl ? (
+                  <p>
+                    <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-600 hover:text-brand-700">
+                      {t('shipping.viewLabel')}
+                    </a>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {!isSendit && detail.labelUrl ? (
               <p>
                 <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-600 hover:text-brand-700">
                   {t('shipping.viewLabel')}
@@ -294,6 +365,16 @@ function CreateShipmentModal({ open, onClose }) {
   const carriersFromApi = carriersQuery.data?.data?.carriers ?? (Array.isArray(carriersQuery.data?.data) ? carriersQuery.data.data : [])
   const shippableCarriers = carriersFromApi.filter((c) => c.carrierId)
 
+  // Sendit is offered only once a Sendit carrier row exists
+  // (GET /carriers, code 'sendit'); the COD cap note below shows
+  // only for that carrier, and only from the selected order's real
+  // COD — never a hardcoded tariff.
+  const selectedCarrier = shippableCarriers.find((c) => c.carrierId === carrierId)
+  const isSenditCarrier = selectedCarrier?.code === 'sendit'
+  const selectedOrder = readyOrders.find((o) => o.id === orderId)
+  const selectedCodMinor = selectedOrder?.codAmountMinor ?? selectedOrder?.totalMinor ?? 0
+  const codOverCap = isSenditCarrier && selectedCodMinor > SENDIT_MAX_COD_MINOR
+
   const create = useMutation({
     mutationFn: () => shipmentService.create({ orderId, carrierId }),
     onSuccess: () => {
@@ -354,6 +435,18 @@ function CreateShipmentModal({ open, onClose }) {
             {t('shipping.noCarriersHint')}
           </p>
         ) : null}
+        {isSenditCarrier ? (
+          <p
+            role={codOverCap ? 'alert' : undefined}
+            className={
+              codOverCap
+                ? 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300'
+                : 'rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-ink-800 dark:text-slate-400'
+            }
+          >
+            {codOverCap ? t('shipping.sendit.codCapExceeded') : t('shipping.sendit.codCapNote')}
+          </p>
+        ) : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={create.isPending || !orderId}>
@@ -411,6 +504,14 @@ export function Shipping() {
   // name-only entry's id (`name:<name>`) is not a valid carrierId and
   // the server would reject it.
   const filterCarriers = carriers.filter((c) => c.carrierId)
+  // Sendit shipments are recognised by carrierId (carrier rows with
+  // code 'sendit' from GET /carriers) and get a dedicated block in
+  // the detail modal: delivery code, status, label, destination city
+  // and the rate Sendit reported for the parcel.
+  const senditCarrierIds = useMemo(
+    () => new Set(filterCarriers.filter((c) => c.code === 'sendit').map((c) => c.carrierId)),
+    [filterCarriers],
+  )
 
   // Search runs server-side (§9.1 ?search); the list re-fetches as the
   // query changes, so every page — not just the loaded one — is searched.
@@ -547,7 +648,7 @@ export function Shipping() {
       </Card>
 
       {detailShipment ? (
-        <ShipmentDetailModal shipment={detailShipment} onClose={() => setDetailShipment(null)} />
+        <ShipmentDetailModal shipment={detailShipment} senditCarrierIds={senditCarrierIds} onClose={() => setDetailShipment(null)} />
       ) : null}
       {createOpen ? <CreateShipmentModal open={createOpen} onClose={() => setCreateOpen(false)} /> : null}
     </div>

@@ -42,10 +42,14 @@ router.post(
 router.post(
   '/carriers/:provider',
   asyncHandler(async (req, res) => {
+    // Sendit authenticates by the token in the webhook URL (?token=…);
+    // the raw body is preserved for HMAC verification where a secret is
+    // configured. A form-encoded payload falls back to req.body.
     const result = await processCarrierWebhook(
       req.params.provider,
       req.rawBody,
       req.headers['x-carrier-signature'] || req.headers['x-hub-signature-256'],
+      { token: req.query.token ?? null, body: req.body },
     );
     return sendSuccess(res, result);
   }),

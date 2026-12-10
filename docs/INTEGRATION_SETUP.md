@@ -12,7 +12,7 @@ manual for them. Nothing here claims a live provider connection — see
 |---|---|---|
 | WhatsApp Business (mock) | Working end-to-end against the **labelled mock adapter** (no network calls) | — (test only) |
 | WhatsApp Business (Meta Cloud API) | Adapter implemented against Meta docs (Graph API v27.0), **never exercised against Meta** | No WhatsApp Business app, phone number, or token exists yet |
-| First real carrier | **Mock carrier only** | No carrier chosen, no account/sandbox; Amana public sandbox not verifiable (search 2026-12-10) |
+| Sendit (first real carrier) | Adapter implemented against the documented API surface (official WooCommerce plugin), **never exercised against live Sendit** — all tests use mocked HTTP | No Sendit merchant account / API keys exist yet (Waha deferred creating the account) |
 | YouCan / Shopify | Interfaces only — every method `501 NOT_IMPLEMENTED` | No store credentials; no adapter built |
 | Meta Conversions API | Stub only — `sendEvent` throws `501` | Prepared only (Phase 4 task 4.7) |
 
@@ -90,11 +90,115 @@ a `carrierId` (`POST /shipments { orderId }`). Its deterministic rules:
   in `-DELIVERED` reports `delivered`.
 - Cancellation always succeeds for a non-delivered shipment.
 
-## Connecting a real carrier (blocked)
+## Connecting Sendit (first live carrier — not yet exercised live)
 
-No carrier is chosen yet. Adding one means: choose the carrier, get
-sandbox + production credentials and a webhook secret, then write an
-adapter (see [Authoring a new adapter](#authoring-a-new-adapter)) that
+Waha chose Sendit on 2026-12-10. The adapter
+(`apps/server/src/adapters/carriers/sendit.js`) is built against the
+documented Sendit API surface as evidenced by Sendit's official
+WooCommerce plugin
+(`https://wordpress.org/plugins/sendit-ma-integration/`, read
+2026-12-10) and the Storeep/Dropify Sendit help pages. It has NEVER
+been exercised against live Sendit — no merchant account or API keys
+exist yet (Waha deferred creating the account) — so every live path
+is tested with mocked HTTP only. Before going live, verify each
+`[AMBIGUOUS]` field name flagged in the adapter source against a real
+Sendit account: the public plugin page documents the endpoints and
+the data that crosses them, but not every JSON field name.
+
+In the UI: **Integrations → Sendit → Connect**. Or via API:
+
+```http
+POST /api/v1/integrations/carrier:sendit/connect
+{ "config": {
+    "publicKey": "SENDIT_PUBLIC_KEY_TEST",
+    "secretKey": "SENDIT_SECRET_KEY_TEST",
+    "pickupCity": "Casablanca",
+    "pickupDistrict": "Maarif"
+} }
+```
+
+`pickupCity` / `pickupDistrict` are the merchant's pickup address
+(recorded in the workspace; the adapter does not consume them —
+Sendit collects from the pickup address registered in the merchant's
+Sendit account). `testMode` is not a connect field: it is toggled
+later via `PATCH /integrations/:id { config: { testMode: true } }`
+(Owner/Admin); the connect form never sends it.
+
+- The connect runs a health check: `POST /login` (keys → session
+  token) + `GET /districts`. A bad key fails it: the API answers
+  `502 PROVIDER_ERROR` and the integration stays `error`, never
+  `connected`.
+- Credentials are encrypted at rest (AES-256-GCM) and are never
+  returned by any API — including `publicKey`/`secretKey` and the
+  webhook token (see the `SECRET_CONFIG_FIELDS` split in
+  `services/integrationsService.js`).
+- On a passing health check the districts sync job
+  (`sendit.districts_sync`) runs automatically when the district
+  list is missing or older than 7 days, and the connect response
+  includes `webhookUrl`
+  (`/api/v1/webhooks/carriers/sendit?token=…`). Save that URL in the
+  Sendit dashboard (API → Webhook integration) — the token must
+  match exactly, or the webhook is rejected with `401`. The full
+  URL is also available at `GET /api/v1/carriers/sendit/webhook-url`
+  (Owner/Admin) — that is the URL the Integrations page shows once
+  connected; the bare base URL without `?token=…` is never shown,
+  because webhooks sent to it are rejected.
+- Districts/rates: `GET /api/v1/carriers/sendit/districts`,
+  `GET /api/v1/carriers/sendit/rates?districtId=…` (or `?city=…`).
+  Rates come from the synced list — the Casablanca tariff from
+  research (19 DH Casa / 35 DH big cities / 39–45 DH remote) is
+  reference only and is never hardcoded.
+- Shipping a Sendit parcel: `POST /api/v1/shipments` with
+  `districtId` (or `districtName`); a unique city match is the
+  fallback, not the primary path. A neighbourhood is required in
+  Casablanca/Mohammedia. COD above 5,000 MAD per parcel is rejected
+  `422 SENDIT_COD_CAP_EXCEEDED` — never silently split. Moroccan
+  phones only (`0XXXXXXXXX` / `+212`, normalised like everywhere
+  else). A retry after a lost response returns the existing parcel
+  (same code) instead of creating a duplicate.
+- Test parcels: `POST /api/v1/carriers/sendit/test-parcel`
+  (Owner/Admin) creates the 1 MAD test parcel ("TEST — NE PAS
+  RAMASSER", not for pickup) with no local records. Setting
+  `testMode: true` on the integration (Owner/Admin) makes shipments
+  create test parcels instead (`Shipment.isTest: true`); a test
+  parcel's delivery never moves its order to `delivered`, never
+  writes ledger entries, and is rejected by payout matching.
+- Labels: `GET /api/v1/shipments/:id/label` returns the PDF.
+- Settlement: Sendit has NO settlement API. Import a remittance
+  statement at `POST
+  /api/v1/finance/carrier-payouts/import/sendit` (CSV, columns
+  `deliveryCode`, `amountMinor`, `payoutReference`); lines match by
+  delivery code or order reference and settle exactly like a manual
+  CarrierPayout. A delivered order sets `paymentStatus: 'collected'`
+  — it **never settles money**; only a matched CarrierPayout does.
+
+### What is still blocked / open (QA 2026-12-10)
+
+- **Live end-to-end is BLOCKED until Waha provides:** (1) a Sendit
+  merchant account, (2) the API keys from the Sendit dashboard
+  (`publicKey` + `secretKey` — never share them in chat; use the
+  secure handover), (3) the pickup city/district registered in the
+  Sendit account, (4) written confirmation of the remittance timing
+  and the delivery fees (the 24h remittance + free refusals are
+  secondary claims from research, not confirmed in writing). With
+  those, the first live steps are: connect (health check: login +
+  districts), districts sync, the 1 MAD test parcel, then one real
+  parcel.
+- **Field names marked `[AMBIGUOUS]` in the adapter** (login body,
+  auth header, delivery body, districts response) must be verified
+  against the real Sendit account before going live — the public
+  plugin page documents the endpoints, not every JSON field name.
+- **UI gaps (backend routes exist, UI does not call them yet):** the
+  Shipping page has no district picker (so a Sendit parcel cannot
+  be given a district from the UI — use the API with an explicit
+  `districtId` until the picker lands) and no test-parcel button
+  (`POST /carriers/sendit/test-parcel` is API-only today; test
+  parcels are created from the UI only via the `testMode` toggle).
+
+## Connecting another real carrier (not started)
+
+Sendit is the first live carrier (see above). Adding another one
+means: choose the carrier, get sandbox + production credentials and a webhook secret, then write an adapter (see [Authoring a new adapter](#authoring-a-new-adapter)) that
 maps the carrier's statuses onto the shipment statuses
 (`created, label_printed, picked_up, in_transit, out_for_delivery,
 delivery_problem, delivered, returned_to_sender, cancelled`) and its
@@ -109,7 +213,7 @@ moves an order to `delivered` (`paymentStatus: 'collected'`) — it
 | Webhook | URL | Signature |
 |---|---|---|
 | WhatsApp | `POST /api/v1/webhooks/whatsapp` (+ `GET` for the Meta handshake) | `X-Hub-Signature-256`: HMAC-SHA256 over the raw body, app secret |
-| Carrier | `POST /api/v1/webhooks/carriers/:provider` (`mock` only in Phase 4) | `X-Carrier-Signature` (or `X-Hub-Signature-256`): HMAC-SHA256 over the raw body |
+| Carrier | `POST /api/v1/webhooks/carriers/:provider` (`mock`, `sendit`) | `X-Carrier-Signature` (or `X-Hub-Signature-256`): HMAC-SHA256 over the raw body — Sendit instead authenticates by the `?token=…` in its webhook URL (must match exactly) |
 | Stores | `POST /api/v1/webhooks/stores/:storeId` | Provider-defined (YouCan/Shopify — not implemented) |
 | Meta CAPI | `POST /api/v1/webhooks/meta-capi` | — (`501 NOT_IMPLEMENTED`) |
 

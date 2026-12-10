@@ -2,11 +2,12 @@
 // Every carrier implements these methods; business code (shipmentsService,
 // webhookService) depends only on this interface.
 //
-// BLOCKER (Phase 4, 2026-12-10): Waha has NOT chosen a first carrier and
-// no carrier account/sandbox exists. Only the `mock` adapter is
-// implemented. A web search on 2026-12-10 found no verifiable public
-// sandbox/docs for Amana (Barid Al-Maghrib); do not add a live carrier
-// adapter until its real docs/sandbox are verified and credentials exist.
+// Sendit is the first live carrier (chosen 2026-12-10, adapter in
+// adapters/carriers/sendit.js, built against Sendit's documented API
+// surface via its official WooCommerce plugin). It has NEVER been
+// exercised against Sendit — no merchant account/keys exist yet — so
+// every live path is tested with mocked HTTP only. The `mock` adapter
+// remains the labelled test carrier.
 import { BaseAdapter } from '../base.js';
 
 export const CARRIER_SHIPMENT_STATUSES = Object.freeze([
@@ -44,6 +45,16 @@ export class CarrierAdapter extends BaseAdapter {
   /** Latest tracking state for a tracking number. */
   async trackShipment({ trackingNumber: _trackingNumber }) {
     throw new Error(`${this.adapterName} carrier adapter does not implement trackShipment`);
+  }
+
+  /**
+   * Download a parcel's shipping label. Optional: only adapters whose
+   * carrier exposes labels implement it (Sendit: GET
+   * /deliveries/getlabels). Returns { pdf: Buffer, contentType } or
+   * { labelUrl }.
+   */
+  async getLabels({ externalShipmentId: _externalShipmentId, trackingNumber: _trackingNumber }) {
+    throw new Error(`${this.adapterName} carrier adapter does not implement getLabels`);
   }
 
   /** Cancel a shipment that has not been picked up / delivered. */

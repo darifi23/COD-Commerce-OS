@@ -3,7 +3,13 @@
 // for a workspace integration via `adapterForIntegration()` in
 // services/integrationsService.js. Unknown providers throw — a caller
 // must never silently fall back to a different provider's adapter.
+//
+// Carrier adapters are keyed `carrier:<code>` (e.g. `carrier:mock`,
+// `carrier:sendit`); services/integrationsService.buildCarrierAdapter
+// resolves through here.
 import { ApiError } from '../../../../packages/shared/src/errors.js';
+import { MockCarrierAdapter } from './carriers/mock.js';
+import { SenditCarrierAdapter } from './carriers/sendit.js';
 
 const registry = new Map();
 
@@ -13,6 +19,10 @@ export function registerAdapter(provider, AdapterClass) {
   }
   registry.set(provider, AdapterClass);
 }
+
+// Carrier adapters, registered at import time.
+registerAdapter('carrier:mock', MockCarrierAdapter);
+registerAdapter('carrier:sendit', SenditCarrierAdapter);
 
 export function getAdapterClass(provider) {
   const cls = registry.get(provider);

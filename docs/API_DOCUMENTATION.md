@@ -905,6 +905,7 @@ rest; the rest is non-secret config):
 |---|---|---|
 | `whatsapp` | `accessToken` (secret), `phoneNumberId`, `businessAccountId`, `appSecret` (secret, webhook verification) | Mock adapter by default; `meta_cloud` is selected only via the id-keyed create/update `adapter` field and has never been exercised against Meta (blocker). |
 | `carrier:mock` | — (no credentials) | Connecting just runs the mock health check. |
+| `carrier:sendit` | `publicKey` (secret), `secretKey` (secret), `webhookSecret` (secret, optional HMAC), `pickupCity`, `pickupDistrict`, `testMode` (boolean) | Sendit is the first live carrier (chosen 2026-12-10). `pickupCity`/`pickupDistrict` are non-secret config (the merchant's pickup address; the adapter does not consume them — Sendit collects from the pickup address registered in the merchant's Sendit account). Connect runs login + districts fetch; on success the districts sync job runs and the response includes `webhookUrl` (`/api/v1/webhooks/carriers/sendit?token=…`) — save that URL in the Sendit dashboard. The per-workspace webhook token is generated server-side and stored encrypted in credentials (never a connect field). The adapter has never been exercised against live Sendit (no merchant keys exist yet); all tests use mocked HTTP. See `docs/INTEGRATION_SETUP.md` for the Sendit contract. |
 | `youcan` | `apiKey` (secret), `storeUrl` | Connect returns `501` — the adapter is an interface only. |
 | `shopify` | `shopDomain`, `accessToken` (secret) | Connect returns `501` — the adapter is an interface only. |
 | `meta_capi` | — | Connect returns `501` — prepared only. |
@@ -918,10 +919,25 @@ rest; the rest is non-secret config):
 | GET | `/jobs/:id` | Owner, Admin, Manager | — | `{ job }` | Workspace-scoped; another workspace's job is `404`. |
 
 Job names in Phase 4: `whatsapp.send`, `carrier.sync`,
-`integration.sync`. Retry policy: max 3 attempts, exponential
+`integration.sync`. Sendit adds `sendit.districts_sync` (refresh the
+district/rate list; runs on connect and weekly, plus a manual trigger).
+Retry policy: max 3 attempts, exponential
 backoff, then `dead` (dead-letter, stays listable). There is NO
 `POST /jobs/:id/retry` in Phase 4 — a failed send is re-run by
 sending again, not by reviving the dead job.
+
+**Sendit (provider `carrier:sendit`) — adapter-defined endpoints:**
+
+| Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
+|---|---|---|---|---|---|
+| GET | `/carriers/sendit/districts` | Operator+ | `?page&limit&city&search` | `{ districts: [{ districtId, name, nameAr, city, rateMinor, deliveryDaysMin, deliveryDaysMax, isNeighbourhood, syncedAt }], meta }` | The synced district/rate list — the source of truth for rates. No hardcoded tariff exists anywhere. |
+| GET | `/carriers/sendit/rates` | Operator+ | `?districtId` \\| `?districtName` \\| `?city` | `{ rate: { districtId, name, city, rateMinor, deliveryDaysMin, deliveryDaysMax, syncedAt } }` | Used by shipping pricing. A city resolves only when it matches exactly one district. |
+| POST | `/carriers/sendit/districts/sync` | Owner, Admin | — | `{ job }` (`202`) | Enqueues `sendit.districts_sync`. Also runs automatically on a passing health check when the list is missing or older than 7 days, and via `POST /integrations/carrier:sendit/sync` with `{ kind: "districts" }`. |
+| POST | `/carriers/sendit/test-parcel` | Owner, Admin | `{ districtId \\| districtName \\| city, neighbourhood?, phone, address? }` | `{ testParcel: { code, trackingNumber, status, amountMinor: 100, isTest: true } }` (`201`) | The 1 MAD test parcel ("TEST — NE PAS RAMASSER", not for pickup — the recipient name is fixed server-side, there is no `name` field). Creates NO shipment, NO order change and NO ledger entry. |
+| GET | `/carriers/sendit/webhook-url` | Owner, Admin | — | `{ webhookUrl }` | Absolute webhook URL with the per-workspace `?token=…` — save it in the Sendit dashboard. The token is stored encrypted and never appears in integration responses. |
+| POST | `/shipments` | Operator+ | `{ orderId, carrierId?, districtId?, districtName?, neighbourhood? }` | `{ shipment, order }` (`201`) | For Sendit the district is required per parcel (explicit `districtId`/`districtName`, else a unique city match); a neighbourhood is required in Casablanca/Mohammedia. COD above 5,000 MAD → `422 SENDIT_COD_CAP_EXCEEDED` (never split). A retry after a lost response returns the existing parcel (same code, no duplicate). `shipment.isTest` is `true` when the integration has `testMode` on — test parcels never enter finance. `shipment.shippingCostMinor` is `null` when Sendit reported no cost and no synced rate exists (distinct from a real `0`). |
+| GET | `/shipments/:id/label` | Operator+ | — | PDF bytes (`application/pdf`) or `{ label: { labelUrl } }` | Sendit label (`GET /deliveries/getlabels`). Other carriers → `501`. |
+| POST | `/finance/carrier-payouts/import/sendit` | Owner, Admin | multipart `file` (CSV) + `?payoutDate=` | `{ payouts, exceptions, matched, unmatched }` (`202`) | Remittance-statement import. Sendit has NO settlement API — this CSV is the settlement source. Lines match by delivery code or order reference and settle exactly like a manual CarrierPayout: partial/full/double-settle lines are rejected as exceptions. Test-parcel lines are rejected (`test_parcel`) and never settled. Columns: `deliveryCode|code|trackingNumber`, `orderReference|orderNumber`, `amountMinor|amount_mad`, `payoutReference`. |
 
 **WhatsApp (provider `whatsapp`) — adapter-defined endpoints:**
 
@@ -940,7 +956,7 @@ the provider's signature, verified before any processing. Rate-limited
 
 | Method | Path | Auth | Request body | Response | Notes |
 |---|---|---|---|---|---|
-| POST | `/webhooks/carriers/:carrierCode` | Carrier signature (provider-defined header) | Provider payload (**adapter-defined** — parsed by the carrier adapter) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | Verifies signature where the carrier supports it; unverifiable → `401`, logged, not processed. Updates `shippingStatus`/order `status` through the transition table; duplicate delivery (same carrier event id) → `duplicate: true`, no second OrderEvent. Unknown tracking number → `200` with `data.processed: false` + a logged warning (carriers retry on non-2xx; a `404` would cause a retry storm). |
+| POST | `/webhooks/carriers/:carrierCode` | Carrier signature (provider-defined header) | Provider payload (**adapter-defined** — parsed by the carrier adapter) | `200 { "success": true, "data": { "processed": true, "duplicate": false } }` | Verifies signature where the carrier supports it; unverifiable → `401`, logged, not processed. Updates `shippingStatus`/order `status` through the transition table; duplicate delivery (same carrier event id) → `duplicate: true`, no second OrderEvent. Unknown tracking number → `200` with `data.processed: false` + a logged warning (carriers retry on non-2xx; a `404` would cause a retry storm). Sendit authenticates by the token in the webhook URL (`?token=…`, per-workspace, stored encrypted) instead of an HMAC signature; the French statuses it reports (`Livré`, `Annulé`, `Non joignable`, `Refusé`, …) are mapped by the adapter. |
 | POST | `/webhooks/whatsapp` | WhatsApp signature (`X-Hub-Signature-256`) | Meta webhook payload (**adapter-defined**) | `200` | Verifies signature; updates `Message.status` (`sent/delivered/read/failed`); handles opt-out replies by setting `whatsappOptIn: opted_out`. `GET /webhooks/whatsapp` handles the Meta verification challenge (`hub.mode=subscribe`, `hub.verify_token`) — the verify token is env-configured, never in code. |
 | POST | `/webhooks/stores/:storeId` | — | — | — | **Not implemented in Phases 1–6.** YouCan/Shopify order webhooks have no route (the draft's "adapter-defined" row described an intention, not code). A POST here is `404`. |
 | POST | `/webhooks/meta-capi` | — | — | `501 NOT_IMPLEMENTED` | Reserved. Returns honest `501` until the Meta Conversions API integration is built (PRD §12.2). |

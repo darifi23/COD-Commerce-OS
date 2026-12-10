@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  Check,
+  Copy,
   FlaskConical,
   Megaphone,
   MessageCircle,
@@ -52,11 +54,20 @@ import { apiErrorMessage, formatDateTime } from '../lib/utils'
 // panel lists GET /jobs. Meta Conversions API is prepared only
 // (webhook returns 501) and is never offered a connect button. An
 // integration served by the mock adapter is labelled "Test / Mock"
-// from its `adapter` field, whatever the provider.
+// from its `adapter` field, whatever the provider. Sendit
+// (`carrier:sendit`) is the first live carrier: its card carries a
+// "First live carrier" badge, keys go through the generic connect
+// modal (secret key as a password input, never displayed back), and
+// a dedicated section below the grid shows the webhook URL to
+// register in Sendit, the saved pickup city/district, and the
+// test-parcel toggle (PATCH /integrations/:id config.testMode).
+// Until Sendit reports `connected`, the section says plainly that
+// live end-to-end is blocked on a Sendit merchant account + keys.
 
 const PROVIDER_ICONS = {
   whatsapp: MessageCircle,
   mockCarrier: Truck,
+  sendit: Truck,
   youcan: ShoppingBag,
   shopify: ShoppingBag,
   metaCapi: Megaphone,
@@ -162,14 +173,34 @@ function ConnectModal({ provider, onClose, onConnected }) {
           </p>
         ) : (
           provider.fields.map((field) => {
+            // A provider may override a generic field label/placeholder
+            // (e.g. Sendit labels its `secretKey` wire field "Secret key"
+            // — the name Sendit's dashboard uses). Falls back to the
+            // generic `integrations.fields.*` label.
             const labelKey = `integrations.fields.${field.name}`
             const label = t(labelKey)
+            const providerLabelKey = `integrations.providers.${provider.key}.fields.${field.name}`
+            const providerLabel = t(providerLabelKey)
+            const fieldLabel =
+              providerLabel !== providerLabelKey
+                ? providerLabel
+                : label === labelKey
+                  ? field.name
+                  : label
             const placeholderKey = `integrations.placeholders.${field.name}`
             const placeholder = t(placeholderKey)
+            const providerPlaceholderKey = `integrations.providers.${provider.key}.placeholders.${field.name}`
+            const providerPlaceholder = t(providerPlaceholderKey)
+            const fieldPlaceholder =
+              providerPlaceholder !== providerPlaceholderKey
+                ? providerPlaceholder
+                : placeholder === placeholderKey
+                  ? ''
+                  : placeholder
             return (
               <FormField
                 key={field.name}
-                label={label === labelKey ? field.name : label}
+                label={fieldLabel}
                 htmlFor={`connect-${field.name}`}
                 required={field.required}
               >
@@ -177,7 +208,7 @@ function ConnectModal({ provider, onClose, onConnected }) {
                   id={`connect-${field.name}`}
                   type={field.type === 'secret' ? 'password' : 'text'}
                   autoComplete="off"
-                  placeholder={placeholder === placeholderKey ? '' : placeholder}
+                  placeholder={fieldPlaceholder}
                   value={values[field.name] || ''}
                   onChange={(e) => setValue(field.name, e.target.value)}
                 />
@@ -243,6 +274,225 @@ function DisconnectModal({ provider, integration, onClose }) {
   )
 }
 
+// Sendit configuration section — the first live carrier.
+// Keys are entered in the generic Connect modal (public key + secret
+// key as password inputs, never displayed back); this section shows
+// only what the server returns: status, the non-secret pickup
+// city/district from `integration.config`, and the webhook URL the
+// merchant registers in Sendit (API → Webhook integration). The
+// test-parcel toggle PATCHes `config.testMode` on the integration —
+// config merges server-side, so keys are never re-entered. The
+// toggle is Owner/Admin in the UI, but that is display-only: the
+// backend re-checks INTEGRATION_MANAGE on every call. Nothing here
+// claims Sendit is live: while the integration is not `connected`
+// the section says plainly that live end-to-end is blocked until a
+// Sendit merchant account + keys exist.
+function SenditConfigSection({ integration, canManage, onConnect }) {
+  const { t } = useLanguage()
+  const queryClient = useQueryClient()
+  const urlRef = useRef(null)
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
+  const [testModeError, setTestModeError] = useState('')
+  const [testModeNotice, setTestModeNotice] = useState('')
+
+  const isConnected = integration?.status === 'connected'
+  const config = integration?.config ?? {}
+  const testMode = config.testMode === true
+  // The tokenised webhook URL from the server (GET
+  // /carriers/sendit/webhook-url, Owner/Admin) — the URL the merchant
+  // registers in Sendit. The bare base URL (carrierWebhookUrl) has no
+  // ?token=… and Sendit webhooks sent to it are rejected 401, so it
+  // is never shown: while the query is pending, or if it fails, the
+  // field stays empty and the error is shown instead.
+  const webhookUrlQuery = useQuery({
+    queryKey: ['sendit-webhook-url'],
+    queryFn: () => integrationService.getSenditWebhookUrl(),
+    enabled: isConnected && canManage,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+  const webhookUrl = webhookUrlQuery.data?.webhookUrl ?? ''
+  const webhookUrlError = webhookUrlQuery.isError
+    ? apiErrorMessage(webhookUrlQuery.error, t('errors.serverError'))
+    : ''
+
+  const testModeMutation = useMutation({
+    mutationFn: (next) => integrationService.update(integration.id, { config: { testMode: next } }),
+    onSuccess: () => {
+      setTestModeNotice(t('integrations.sendit.testModeSaved'))
+      setTestModeError('')
+      queryClient.invalidateQueries({ queryKey: ['integrations'] })
+    },
+    onError: (err) => {
+      setTestModeError(apiErrorMessage(err, t('errors.serverError')))
+      setTestModeNotice('')
+    },
+  })
+
+  const copyWebhookUrl = async () => {
+    setCopyError('')
+    try {
+      await navigator.clipboard.writeText(webhookUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard API unavailable (e.g. non-secure context) — fall
+      // back to selecting the field and copying from it.
+      try {
+        urlRef.current?.focus()
+        urlRef.current?.select()
+        if (document.execCommand('copy')) {
+          setCopied(true)
+          window.setTimeout(() => setCopied(false), 2000)
+        } else {
+          setCopyError(t('integrations.sendit.copyFailed'))
+        }
+      } catch {
+        setCopyError(t('integrations.sendit.copyFailed'))
+      }
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>{t('integrations.sendit.title')}</CardTitle>
+            <CardDescription>{t('integrations.sendit.description')}</CardDescription>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Badge variant="success">
+              <Truck className="me-1 h-3 w-3" aria-hidden="true" />
+              {t('integrations.liveCarrierBadge')}
+            </Badge>
+            <IntegrationStatusBadge status={integration?.status || 'not_configured'} />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!isConnected ? (
+          <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {t('integrations.sendit.blockedNote')}
+          </p>
+        ) : null}
+        {integration && !isConnected ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {t('integrations.sendit.notConnectedHint')}
+            {integration.lastError ? ` ${t('integrations.lastError')}: ${integration.lastError}` : ''}
+          </p>
+        ) : null}
+        {!isConnected && canManage ? (
+          <Button size="sm" onClick={onConnect}>{t('integrations.connect')}</Button>
+        ) : null}
+        {!isConnected && !canManage ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.adminOnlyHint')}</p>
+        ) : null}
+
+        {isConnected ? (
+          <>
+            {canManage ? (
+            <div>
+              <FormField label={t('integrations.sendit.webhookTitle')} htmlFor="sendit-webhook-url">
+                <div className="flex gap-2">
+                  <Input
+                    id="sendit-webhook-url"
+                    ref={urlRef}
+                    readOnly
+                    dir="ltr"
+                    value={webhookUrl}
+                    onFocus={(e) => e.target.select()}
+                    className="font-mono text-xs"
+                  />
+                  <Button type="button" variant="outline" size="sm" onClick={copyWebhookUrl} disabled={!webhookUrl} className="shrink-0">
+                    {copied ? <Check className="me-1 h-4 w-4" aria-hidden="true" /> : <Copy className="me-1 h-4 w-4" aria-hidden="true" />}
+                    {copied ? t('integrations.sendit.copied') : t('integrations.sendit.copyWebhook')}
+                  </Button>
+                </div>
+              </FormField>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.webhookHint')}</p>
+              {webhookUrlQuery.isPending ? (
+                <p role="status" className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                  {t('integrations.checkingHealth')}
+                </p>
+              ) : null}
+              {webhookUrlError ? (
+                <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  {webhookUrlError}
+                </p>
+              ) : null}
+              {copyError ? (
+                <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  {copyError}
+                </p>
+              ) : null}
+            </div>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.adminOnlyHint')}</p>
+            )}
+
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">{t('integrations.sendit.pickupTitle')}</h3>
+              <dl className="space-y-1 text-sm">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500 dark:text-slate-400">{t('integrations.sendit.pickupCity')}</dt>
+                  <dd className="font-medium text-slate-700 dark:text-slate-200">{config.pickupCity || t('common.notAvailable')}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500 dark:text-slate-400">{t('integrations.sendit.pickupDistrict')}</dt>
+                  <dd className="font-medium text-slate-700 dark:text-slate-200">{config.pickupDistrict || t('common.notAvailable')}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-ink-700">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={testMode}
+                  disabled={!canManage || testModeMutation.isPending}
+                  onChange={(e) => {
+                    setTestModeNotice('')
+                    setTestModeError('')
+                    testModeMutation.mutate(e.target.checked)
+                  }}
+                  className="h-4 w-4"
+                />
+                <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{t('integrations.sendit.testModeLabel')}</span>
+              </label>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.testModeHint')}</p>
+              <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                {t('integrations.sendit.testModeWarning')}
+              </p>
+              {!canManage ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.adminOnlyHint')}</p>
+              ) : null}
+              {testModeNotice ? (
+                <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  {testModeNotice}
+                </p>
+              ) : null}
+              {testModeError ? (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  {testModeError}
+                </p>
+              ) : null}
+            </div>
+
+            <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-ink-800 dark:text-slate-400">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('integrations.credentialsEncryptedHint')}
+            </p>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  )
+}
+
 function ProviderCard({ provider, integration, canManage, onConnect, onDisconnect, onToggleLogs, logsOpen }) {
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
@@ -257,7 +507,16 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
   // adapter reports `connected` too, but only after its health check —
   // and it is labelled with the Test / Mock badge below.
   const isConnected = status === 'connected'
-  const isMock = integration?.adapter === 'mock'
+  // Mock-ness: for carrier integrations it is the `carrierCode` in
+  // config, NOT the `adapter` field — the provider-keyed connect
+  // (POST /integrations/carrier:<code>/connect) never updates
+  // `adapter`, so a Sendit integration keeps `adapter: 'mock'` while
+  // its carrierCode is 'sendit'. For non-carrier providers the
+  // adapter field is still the marker.
+  const isMock =
+    integration?.provider === 'carrier'
+      ? (integration?.config?.carrierCode || 'mock') === 'mock'
+      : integration?.adapter === 'mock'
 
   const healthCheck = useMutation({
     mutationFn: () => integrationService.health(provider.provider),
@@ -307,6 +566,12 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
             <Badge variant="info">
               <FlaskConical className="me-1 h-3 w-3" aria-hidden="true" />
               {t('integrations.testMockBadge')}
+            </Badge>
+          ) : null}
+          {provider.key === 'sendit' ? (
+            <Badge variant="success">
+              <Truck className="me-1 h-3 w-3" aria-hidden="true" />
+              {t('integrations.liveCarrierBadge')}
             </Badge>
           ) : null}
           {!provider.connectable ? (
@@ -607,6 +872,7 @@ export function Integrations() {
 
   // A 404 here means the route is missing, not "no integrations".
   const backendPending = listQuery.isError && listQuery.error?.status === 404
+  const senditProvider = PROVIDER_CATALOG.find((p) => p.key === 'sendit') ?? null
 
   if (!canView) {
     return (
@@ -675,6 +941,13 @@ export function Integrations() {
           </div>
           {logsProvider ? (
             <LogsPanel provider={logsProvider} onClose={() => setLogsProvider(null)} />
+          ) : null}
+          {senditProvider ? (
+            <SenditConfigSection
+              integration={byProvider['carrier:sendit']}
+              canManage={canManage}
+              onConnect={() => setConnectProvider(senditProvider)}
+            />
           ) : null}
           <JobsPanel />
         </>
