@@ -8,6 +8,25 @@
       name="description"
       content="COD Commerce OS — Delivered Profit Intelligence for Cash on Delivery merchants in Morocco."
     />
+    <!-- UX-29: browser chrome colour (light default; ThemeProvider updates
+         it when the theme changes). UX-01: apply the persisted/system theme
+         before first paint so dark mode never flashes light. -->
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      try {
+        var stored = localStorage.getItem('cco.theme')
+        var dark =
+          stored === 'dark' ||
+          (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        if (dark) {
+          document.documentElement.classList.add('dark')
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', '#0a0f1c')
+        }
+      } catch (e) {
+        /* Storage unavailable — stay light. */
+      }
+    </script>
     <title>COD Commerce OS</title>
   </head>
   <body>

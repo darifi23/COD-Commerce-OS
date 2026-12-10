@@ -694,36 +694,34 @@ function LogsPanel({ provider, onClose }) {
           <EmptyState icon={ScrollText} title={t('integrations.noLogs')} description={t('integrations.noLogsHint')} />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-start text-slate-500 dark:border-ink-700 dark:text-slate-400">
-                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logTime')}</th>
-                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logEvent')}</th>
-                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logStatus')}</th>
-                    <th className="px-4 py-2 text-start font-medium">{t('integrations.logMessage')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {logs.map((log, i) => (
-                    <tr key={log.id || `${log.createdAt || ''}-${i}`} className="border-b border-slate-100 dark:border-ink-800">
-                      <td className="whitespace-nowrap px-4 py-2 text-slate-500 dark:text-slate-400">
-                        {log.createdAt ? formatDateTime(log.createdAt, { locale }) : '—'}
-                      </td>
-                      <td className="px-4 py-2 font-medium text-slate-700 dark:text-slate-200">
-                        {log.event || log.type || log.action || '—'}
-                      </td>
-                      <td className="px-4 py-2">
-                        {log.status || log.level ? <Badge variant={String(log.status || log.level).toLowerCase() === 'error' || String(log.status || log.level).toLowerCase() === 'failed' ? 'danger' : 'default'}>{log.status || log.level}</Badge> : '—'}
-                      </td>
-                      <td className="max-w-md px-4 py-2 text-slate-600 dark:text-slate-300">
-                        {log.message || log.detail || log.error || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('integrations.logTime')}</TableHead>
+                  <TableHead>{t('integrations.logEvent')}</TableHead>
+                  <TableHead>{t('integrations.logStatus')}</TableHead>
+                  <TableHead>{t('integrations.logMessage')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {logs.map((log, i) => (
+                  <TableRow key={log.id || `${log.createdAt || ''}-${i}`}>
+                    <TableCell className="whitespace-nowrap text-slate-500 dark:text-slate-400">
+                      {log.createdAt ? formatDateTime(log.createdAt, { locale }) : '—'}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {log.event || log.type || log.action || '—'}
+                    </TableCell>
+                    <TableCell>
+                      {log.status || log.level ? <Badge variant={String(log.status || log.level).toLowerCase() === 'error' || String(log.status || log.level).toLowerCase() === 'failed' ? 'danger' : 'default'}>{log.status || log.level}</Badge> : '—'}
+                    </TableCell>
+                    <TableCell className="max-w-md text-slate-600 dark:text-slate-300">
+                      {log.message || log.detail || log.error || '—'}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
             <Pagination meta={meta} onPageChange={setPage} t={t} />
           </>
         )}

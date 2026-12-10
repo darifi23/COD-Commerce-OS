@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { aiService, AI_MESSAGE_INTENTS } from '../../services/ai'
+import { useAiAvailability } from '../../hooks/useAiAvailability'
 import { canSuggestAiMessages, canUseAiInsights } from '../../lib/permissions'
 import {
   Badge,
@@ -44,11 +45,13 @@ export function OrderAiPanel({ order, customerId, onApplySuggestion }) {
   const canInsights = canUseAiInsights(role)
   const canSuggest = canSuggestAiMessages(role)
   const orderId = order?.id
+  // Q3: do not fire AI calls when the plan limit is 0 / AI is disabled.
+  const { available: aiAvailable, loading: aiLoading } = useAiAvailability()
 
   const riskQuery = useQuery({
     queryKey: ['ai-order-risk', currentWorkspaceId, orderId],
     queryFn: () => aiService.orderRisk({ orderId }),
-    enabled: Boolean(currentWorkspaceId && orderId) && canInsights,
+    enabled: Boolean(currentWorkspaceId && orderId) && canInsights && aiAvailable && !aiLoading,
     retry: false,
     staleTime: 60 * 1000,
   })
@@ -70,6 +73,25 @@ export function OrderAiPanel({ order, customerId, onApplySuggestion }) {
   })
 
   if (!canInsights && !canSuggest) return null
+
+  // Q3: neutral unavailable state (no request fired, no error shown) when
+  // the workspace plan has no AI calls.
+  if (!aiAvailable && !aiLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Sparkles className="h-4 w-4 text-brand-600" aria-hidden="true" />
+            {t('ai.orderPanelTitle')}
+          </CardTitle>
+          <CardDescription>{t('ai.orderPanelHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('ai.unavailable')}</p>
+        </CardContent>
+      </Card>
+    )
+  }
 
   const risk = riskQuery.data
   const riskScore = risk?.riskScore

@@ -21,6 +21,7 @@ import {
   Modal,
   Pagination,
   Select,
+  Skeleton,
   Spinner,
   StatusBadge,
   Table,
@@ -32,6 +33,8 @@ import {
   Textarea,
 } from '../components/ui'
 import { apiErrorMessage, customerDisplayName, formatDate, formatDateTime, formatMoney } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 
 // Customers (Phase 2) — docs/API_DOCUMENTATION.md §7.
 // Keyed by workspace + normalised phone. Metrics are computed server-side
@@ -46,10 +49,13 @@ export function Customers() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
-  const [bandFilter, setBandFilter] = useState('all')
+  // UX-03: list state in the URL. UX-04: search debounced before the query key.
+  const [params, setParams] = useListParams({ page: '1', search: '', tag: '', band: 'all' })
+  const page = Number(params.page) || 1
+  const search = params.search
+  const tagFilter = params.tag
+  const bandFilter = params.band
+  const debouncedSearch = useDebouncedValue(search)
   const [createOpen, setCreateOpen] = useState(false)
   const [detailId, setDetailId] = useState(null)
   const [actionError, setActionError] = useState('')
@@ -58,12 +64,12 @@ export function Customers() {
   const canManage = canManageCustomers(role)
 
   const customersQuery = useQuery({
-    queryKey: ['customers', currentWorkspaceId, page, search, tagFilter, bandFilter],
+    queryKey: ['customers', currentWorkspaceId, page, debouncedSearch, tagFilter, bandFilter],
     queryFn: () =>
       customerService.list({
         page,
         limit: 20,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         tag: tagFilter.trim() || undefined,
         returnRateBand: bandFilter === 'all' ? undefined : bandFilter,
       }),
@@ -77,7 +83,7 @@ export function Customers() {
 
   // City is not searchable server-side (§7): match it on the loaded page.
   const visibleCustomers = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     if (!q) return customers
     return customers.filter(
       (c) =>
@@ -85,7 +91,7 @@ export function Customers() {
         (c.phone || '').toLowerCase().includes(q) ||
         (c.city || '').toLowerCase().includes(q),
     )
-  }, [customers, search])
+  }, [customers, debouncedSearch])
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['customers', currentWorkspaceId] })
 
@@ -158,13 +164,13 @@ export function Customers() {
       <Card>
         <div className="border-b border-slate-100 px-4 py-3 dark:border-ink-800">
           <FilterBar
-            search={{ value: search, onChange: (v) => { setSearch(v); setPage(1) }, placeholder: t('customers.searchPlaceholder') }}
+            search={{ value: search, onChange: (v) => setParams({ search: v }), placeholder: t('customers.searchPlaceholder') }}
             filters={[
               {
                 key: 'band',
                 label: t('customers.returnRateBand'),
                 value: bandFilter,
-                onChange: (v) => { setBandFilter(v); setPage(1) },
+                onChange: (v) => setParams({ band: v }),
                 options: [
                   { value: 'all', label: t('common.all') },
                   ...RETURN_RATE_BANDS.map((b) => ({ value: b, label: t(`customers.band${b[0].toUpperCase()}${b.slice(1)}`) })),
@@ -176,7 +182,7 @@ export function Customers() {
               <span className="whitespace-nowrap">{t('customers.tags')}</span>
               <Input
                 value={tagFilter}
-                onChange={(e) => { setTagFilter(e.target.value); setPage(1) }}
+                onChange={(e) => setParams({ tag: e.target.value })}
                 placeholder={t('customers.tagPlaceholder')}
                 className="h-9 w-32"
                 aria-label={t('customers.tags')}
@@ -186,7 +192,13 @@ export function Customers() {
         </div>
 
         {customersQuery.isPending ? (
-          <div className="flex justify-center px-4 py-12"><Spinner label={t('common.loading')} /></div>
+          <div className="space-y-3 px-4 py-4" aria-label={t('common.loading')}>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-2/3" />
+          </div>
         ) : customersQuery.isError ? (
           <div className="px-4 py-12 text-center">
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -201,7 +213,7 @@ export function Customers() {
             icon={Users}
             title={t('customers.noCustomers')}
             description={t('customers.noCustomersHint')}
-            action={canManage ? <Button onClick={() => setCreateOpen(true)}>{t('customers.createCustomer')}</Button> : undefined}
+            action={canManage ? <Button onClick={() => setCreateOpen(true)} aria-label={t('customers.createCustomerEmptyLabel')}>{t('customers.createCustomer')}</Button> : undefined}
           />
         ) : (
           <>
@@ -257,7 +269,7 @@ export function Customers() {
                 })}
               </TableBody>
             </Table>
-            <Pagination meta={meta} onPageChange={setPage} t={t} />
+            <Pagination meta={meta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
           </>
         )}
       </Card>
@@ -560,7 +572,7 @@ function CustomerDetail({ customerId, onClose, onChanged }) {
               <ul className="mt-2 divide-y divide-slate-100 dark:divide-ink-800">
                 {orders.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <Link to={`/orders/${o.id}`} className="font-medium text-brand-600 hover:text-brand-700" onClick={onClose}>
+                    <Link to={`/orders/${o.id}`} className="font-medium text-brand-700 hover:text-brand-800" onClick={onClose}>
                       {o.orderNumber || o.id}
                     </Link>
                     <span className="flex items-center gap-2">

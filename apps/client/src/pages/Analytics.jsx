@@ -1,20 +1,5 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Legend,
-  Line,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { BarChart3, MessageCircleQuestion } from 'lucide-react'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -44,6 +29,8 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDate, formatMoney } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { dateRangeError } from '../lib/dates'
 
 // Analytics (Phase 3) — docs/API_DOCUMENTATION.md §11.
 // Every chart is fed by a backend endpoint; an empty workspace shows
@@ -51,7 +38,10 @@ import { apiErrorMessage, formatDate, formatMoney } from '../lib/utils'
 // shown in MAD (centimes ÷ 100) because Recharts plots plain numbers.
 
 const GROUP_BY = ['day', 'week', 'month']
-const PIE_COLORS = ['#7c3aed', '#0ea5e9', '#f59e0b', '#ef4444', '#22c55e', '#64748b', '#ec4899']
+
+// UX-16: the Recharts section is lazy-loaded (its own chunk) so the
+// Analytics route chunk no longer carries the whole recharts bundle.
+const AnalyticsCharts = lazy(() => import('../components/analytics/AnalyticsCharts'))
 
 function toMad(minor) {
   const n = Number(minor)
@@ -65,8 +55,14 @@ function shortDate(value, locale) {
 export function Analytics() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
-  const [range, setRange] = useState(() => defaultFinanceRange())
-  const [groupBy, setGroupBy] = useState('day')
+  // UX-03: date range + group-by in the URL.
+  const defaultRange = defaultFinanceRange()
+  const [params, setParams] = useListParams({ startDate: defaultRange.startDate, endDate: defaultRange.endDate, groupBy: 'day' })
+  const range = { startDate: params.startDate, endDate: params.endDate }
+  const setRange = (patch) => setParams(typeof patch === 'function' ? patch(range) : patch)
+  const groupBy = GROUP_BY.includes(params.groupBy) ? params.groupBy : 'day'
+  const setGroupBy = (value) => setParams({ groupBy: value })
+  const rangeError = dateRangeError(range.startDate, range.endDate)
 
   const canView = canViewFinance(role)
   const queryArgs = { startDate: range.startDate, endDate: range.endDate }
@@ -192,22 +188,8 @@ export function Analytics() {
     },
   })
 
-  if (!canView) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="page-title">{t('analytics.title')}</h1>
-          <p className="page-subtitle">{t('analytics.subtitle')}</p>
-        </div>
-        <Card>
-          <CardContent>
-            <EmptyState icon={BarChart3} title={t('finance.forbiddenTitle')} description={t('finance.forbiddenHint')} />
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
+  // Hooks must all run before any early return (rules-of-hooks): the
+  // cost breakdown memo used to sit below the !canView return.
   const revenue = report?.revenue || {}
   const profit = report?.profit || {}
   const costs = report?.costs || {}
@@ -228,6 +210,22 @@ export function Analytics() {
     ].filter((c) => c.value > 0)
   }, [report, costs, ads, t])
 
+  if (!canView) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="page-title">{t('analytics.title')}</h1>
+          <p className="page-subtitle">{t('analytics.subtitle')}</p>
+        </div>
+        <Card>
+          <CardContent>
+            <EmptyState icon={BarChart3} title={t('finance.forbiddenTitle')} description={t('finance.forbiddenHint')} />
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   const loading = revenueQuery.isPending || ordersQuery.isPending || profitQuery.isPending
   const loadError = revenueQuery.error || ordersQuery.error || profitQuery.error
 
@@ -241,10 +239,10 @@ export function Analytics() {
       <Card>
         <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-3">
           <FormField label={t('finance.startDate')} htmlFor="analytics-start">
-            <Input id="analytics-start" type="date" value={range.startDate} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))} />
+            <Input id="analytics-start" type="date" value={range.startDate} max={range.endDate || undefined} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))} />
           </FormField>
           <FormField label={t('finance.endDate')} htmlFor="analytics-end">
-            <Input id="analytics-end" type="date" value={range.endDate} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} />
+            <Input id="analytics-end" type="date" value={range.endDate} min={range.startDate || undefined} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} />
           </FormField>
           <FormField label={t('analytics.groupBy')} htmlFor="analytics-groupby">
             <Select id="analytics-groupby" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
@@ -253,6 +251,9 @@ export function Analytics() {
               ))}
             </Select>
           </FormField>
+          {rangeError ? (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -315,128 +316,25 @@ export function Analytics() {
             </Card>
           </div>
 
-          {/* Delivered profit over time */}
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('analytics.revenueOverTime')}</CardTitle>
-              <CardDescription>{t('analytics.revenueOverTimeHint')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {revenueSeries.length === 0 ? (
-                <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
-              ) : (
-                <div className="h-72 w-full" dir="ltr">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={revenueSeries} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                      <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${v}`} />
-                      <Tooltip formatter={(value, name) => [`${Number(value).toFixed(2)} MAD`, name]} />
-                      <Legend />
-                      <Bar dataKey="settled" name={t('analytics.settledRevenue')} fill="#7c3aed" />
-                      <Bar dataKey="expected" name={t('analytics.expectedRevenue')} fill="#f59e0b" />
-                      <Line type="monotone" dataKey="netProfit" name={t('analytics.netProfit')} stroke="#22c55e" strokeWidth={2} dot={false} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Orders over time */}
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('analytics.ordersOverTime')}</CardTitle>
-              <CardDescription>{t('analytics.ordersOverTimeHint')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {ordersSeries.length === 0 ? (
-                <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
-              ) : (
-                <div className="h-72 w-full" dir="ltr">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={ordersSeries} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                      <Tooltip />
-                      <Legend />
-                      <Bar dataKey="delivered" name={t('analytics.delivered')} stackId="orders" fill="#22c55e" />
-                      <Bar dataKey="returned" name={t('analytics.returned')} stackId="orders" fill="#f59e0b" />
-                      <Bar dataKey="cancelled" name={t('analytics.cancelled')} stackId="orders" fill="#ef4444" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* Cost breakdown */}
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('analytics.costBreakdown')}</CardTitle>
-                <CardDescription>{t('analytics.costBreakdownHint')}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {costBreakdown.length === 0 ? (
-                  <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
-                ) : (
-                  <div className="h-72 w-full" dir="ltr">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={costBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                          {costBreakdown.map((entry, i) => (
-                            <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(value) => `${Number(value).toFixed(2)} MAD`} />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Carrier performance */}
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('analytics.carrierPerformance')}</CardTitle>
-                <CardDescription>{t('analytics.carrierPerformanceHint')}</CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                {byCarrierQuery.isPending ? (
-                  <div className="p-4"><Spinner label={t('common.loading')} /></div>
-                ) : byCarrier.length === 0 ? (
-                  <EmptyState icon={BarChart3} title={t('analytics.noData')} description={t('analytics.noDataHint')} />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{t('finance.carrier')}</TableHead>
-                          <TableHead className="text-end">{t('analytics.deliveredOrders')}</TableHead>
-                          <TableHead className="text-end">{t('analytics.returnRate')}</TableHead>
-                          <TableHead className="text-end">{t('analytics.netProfit')}</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {byCarrier.map((r) => (
-                          <TableRow key={r.carrierId || r.name}>
-                            <TableCell className="font-medium">{r.name || '—'}</TableCell>
-                            <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
-                            <TableCell className="text-end">{r.returnRate != null ? `${(r.returnRate * 100).toFixed(1)}%` : '—'}</TableCell>
-                            <TableCell className="text-end">{formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          <Suspense
+            fallback={
+              <Card>
+                <CardContent className="space-y-3 py-4" aria-label={t('common.loading')}>
+                  <div className="h-72 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-ink-700" aria-hidden="true" />
+                </CardContent>
+              </Card>
+            }
+          >
+            <AnalyticsCharts
+              revenueSeries={revenueSeries}
+              ordersSeries={ordersSeries}
+              costBreakdown={costBreakdown}
+              byCarrier={byCarrier}
+              byCarrierPending={byCarrierQuery.isPending}
+              t={t}
+              locale={locale}
+            />
+          </Suspense>
 
           {/* Advanced analytics (Phase 5, task 5.6) */}
           <div className="space-y-4">

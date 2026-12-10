@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Copy, Download, FileUp, ShoppingCart, Upload } from 'lucide-react'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -30,6 +30,7 @@ import {
   Modal,
   Pagination,
   Select,
+  Skeleton,
   Spinner,
   StatusBadge,
   Table,
@@ -40,6 +41,9 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, customerDisplayName, formatDate, formatDateTime, formatMoney } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { dateRangeError } from '../lib/dates'
 
 // Orders (Phase 2) — docs/API_DOCUMENTATION.md §8.
 // Filters map 1:1 to the documented query params; export honours the same
@@ -77,14 +81,14 @@ export function Orders() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [view, setView] = useState('list') // 'list' | 'duplicates'
-  const [page, setPage] = useState(1)
-  const [filters, setFilters] = useState(() => ({
-    ...emptyFilters(),
-    customerId: searchParams.get('customerId') || '',
-  }))
+  // UX-03: list state (filters, page, tab) lives in the URL, so refresh
+  // and back-navigation preserve it. The Customers page still links here
+  // with ?customerId= — useListParams reads it as the initial value.
+  const [params, setParams] = useListParams({ ...emptyFilters(), page: '1', view: 'list' })
+  const filters = params
+  const page = Number(params.page) || 1
+  const view = params.view === 'duplicates' ? 'duplicates' : 'list'
+  const setView = (next) => setParams({ view: next })
   const [selected, setSelected] = useState(() => new Set())
   const [bulkAction, setBulkAction] = useState(null) // 'confirm' | 'cancel' | 'add_tag'
   const [bulkResults, setBulkResults] = useState(null)
@@ -98,15 +102,17 @@ export function Orders() {
   const canDoBulk = canBulk(role)
   const canImport = canManageImports(role)
 
-  const setFilter = (key, value) => {
-    setFilters((f) => ({ ...f, [key]: value }))
-    setPage(1)
-  }
+  const setFilter = (key, value) => setParams({ [key]: value })
+
+  // UX-04: the search value is debounced ~300ms before it enters the
+  // query key, so typing does not fire one request per keystroke.
+  const debouncedSearch = useDebouncedValue(filters.search)
+  const rangeError = dateRangeError(filters.startDate, filters.endDate)
 
   const activeFilters = useMemo(() => {
     const f = filters
     return {
-      search: f.search.trim() || undefined,
+      search: debouncedSearch.trim() || undefined,
       status: f.status === 'all' ? undefined : f.status,
       paymentStatus: f.paymentStatus === 'all' ? undefined : f.paymentStatus,
       shippingStatus: f.shippingStatus === 'all' ? undefined : f.shippingStatus,
@@ -118,7 +124,7 @@ export function Orders() {
       endDate: f.endDate || undefined,
       sort: ORDER_SORTS.includes(f.sort) ? f.sort : '-createdAt',
     }
-  }, [filters])
+  }, [filters, debouncedSearch])
 
   const ordersQuery = useQuery({
     queryKey: ['orders', currentWorkspaceId, page, activeFilters],
@@ -207,11 +213,7 @@ export function Orders() {
     }
   }
 
-  const clearFilters = () => {
-    setFilters(emptyFilters())
-    setSearchParams({})
-    setPage(1)
-  }
+  const clearFilters = () => setParams({ ...emptyFilters(), page: '1' })
 
   const dateLocale = locale === 'ar' ? 'ar-MA' : locale === 'fr' ? 'fr-FR' : 'en-GB'
   const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id))
@@ -239,11 +241,41 @@ export function Orders() {
         </div>
       </div>
 
-      <div className="flex gap-2" role="tablist" aria-label={t('orders.title')}>
-        <Button variant={view === 'list' ? 'default' : 'outline'} size="sm" role="tab" aria-selected={view === 'list'} onClick={() => setView('list')}>
+      <div
+        className="flex gap-2"
+        role="tablist"
+        aria-label={t('orders.title')}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
+          e.preventDefault()
+          const tabs = ['list', 'duplicates']
+          const current = tabs.indexOf(view)
+          const next =
+            e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+          setView(tabs[next])
+          document.getElementById(`orders-tab-${tabs[next]}`)?.focus()
+        }}
+      >
+        <Button
+          id="orders-tab-list"
+          variant={view === 'list' ? 'default' : 'outline'}
+          size="sm"
+          role="tab"
+          aria-selected={view === 'list'}
+          aria-controls="orders-panel-list"
+          onClick={() => setView('list')}
+        >
           {t('orders.title')}
         </Button>
-        <Button variant={view === 'duplicates' ? 'default' : 'outline'} size="sm" role="tab" aria-selected={view === 'duplicates'} onClick={() => setView('duplicates')}>
+        <Button
+          id="orders-tab-duplicates"
+          variant={view === 'duplicates' ? 'default' : 'outline'}
+          size="sm"
+          role="tab"
+          aria-selected={view === 'duplicates'}
+          aria-controls="orders-panel-duplicates"
+          onClick={() => setView('duplicates')}
+        >
           <Copy className="h-4 w-4" aria-hidden="true" /> {t('orders.duplicates')}
         </Button>
       </div>
@@ -261,8 +293,11 @@ export function Orders() {
       ) : null}
 
       {view === 'duplicates' ? (
-        <DuplicateReview onResolved={() => queryClient.invalidateQueries({ queryKey: ['orders', currentWorkspaceId] })} />
+        <div role="tabpanel" id="orders-panel-duplicates" aria-labelledby="orders-tab-duplicates">
+          <DuplicateReview onResolved={() => queryClient.invalidateQueries({ queryKey: ['orders', currentWorkspaceId] })} />
+        </div>
       ) : (
+        <div role="tabpanel" id="orders-panel-list" aria-labelledby="orders-tab-list">
         <Card>
           {/* Filters */}
           <div className="space-y-3 border-b border-slate-100 px-4 py-3 dark:border-ink-800">
@@ -337,14 +372,17 @@ export function Orders() {
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <span className="whitespace-nowrap">{t('orders.from')}</span>
-                <Input type="date" value={filters.startDate} onChange={(e) => setFilter('startDate', e.target.value)} className="h-9" aria-label={t('orders.from')} />
+                <Input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={(e) => setFilter('startDate', e.target.value)} className="h-9" aria-label={t('orders.from')} />
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <span className="whitespace-nowrap">{t('orders.to')}</span>
-                <Input type="date" value={filters.endDate} onChange={(e) => setFilter('endDate', e.target.value)} className="h-9" aria-label={t('orders.to')} />
+                <Input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={(e) => setFilter('endDate', e.target.value)} className="h-9" aria-label={t('orders.to')} />
               </label>
               <Button variant="ghost" size="sm" onClick={clearFilters}>{t('orders.clearFilters')}</Button>
             </div>
+            {rangeError ? (
+              <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+            ) : null}
           </div>
 
           {/* Bulk bar */}
@@ -390,7 +428,13 @@ export function Orders() {
           ) : null}
 
           {ordersQuery.isPending ? (
-            <div className="flex justify-center px-4 py-12"><Spinner label={t('common.loading')} /></div>
+            <div className="space-y-3 px-4 py-4" aria-label={t('common.loading')}>
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-2/3" />
+            </div>
           ) : ordersQuery.isError ? (
             <div className="px-4 py-12 text-center">
               <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -405,7 +449,7 @@ export function Orders() {
               icon={ShoppingCart}
               title={t('orders.noOrders')}
               description={t('orders.noOrdersHint')}
-              action={canImport ? <Button onClick={() => setImportOpen(true)}>{t('orders.importCsv')}</Button> : undefined}
+              action={canImport ? <Button onClick={() => setImportOpen(true)} aria-label={t('orders.importCsvEmptyLabel')}>{t('orders.importCsv')}</Button> : undefined}
             />
           ) : (
             <>
@@ -414,13 +458,15 @@ export function Orders() {
                   <TableRow>
                     {canDoBulk ? (
                       <TableHead>
-                        <input
-                          type="checkbox"
-                          checked={allSelected}
-                          onChange={toggleSelectAll}
-                          aria-label={t('orders.selectAll')}
-                          className="h-4 w-4 accent-brand-600"
-                        />
+                        <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            onChange={toggleSelectAll}
+                            aria-label={t('orders.selectAll')}
+                            className="h-4 w-4 accent-brand-700"
+                          />
+                        </label>
                       </TableHead>
                     ) : null}
                     <TableHead>{t('orders.orderNumber')}</TableHead>
@@ -430,7 +476,6 @@ export function Orders() {
                     <TableHead>{t('orders.paymentStatus')}</TableHead>
                     <TableHead>{t('orders.total')}</TableHead>
                     <TableHead>{t('orders.createdAt')}</TableHead>
-                    <TableHead>{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -442,17 +487,19 @@ export function Orders() {
                       <TableRow key={o.id}>
                         {canDoBulk ? (
                           <TableCell>
-                            <input
-                              type="checkbox"
-                              checked={selected.has(o.id)}
-                              onChange={() => toggleSelect(o.id)}
-                              aria-label={`${t('orders.orderNumber')} ${o.orderNumber || o.id}`}
-                              className="h-4 w-4 accent-brand-600"
-                            />
+                            <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                              <input
+                                type="checkbox"
+                                checked={selected.has(o.id)}
+                                onChange={() => toggleSelect(o.id)}
+                                aria-label={`${t('orders.orderNumber')} ${o.orderNumber || o.id}`}
+                                className="h-4 w-4 accent-brand-700"
+                              />
+                            </label>
                           </TableCell>
                         ) : null}
                         <TableCell>
-                          <Link to={`/orders/${o.id}`} className="font-medium text-brand-600 hover:text-brand-700">
+                          <Link to={`/orders/${o.id}`} className="focus-ring rounded font-medium text-brand-700 hover:text-brand-800">
                             {o.orderNumber || o.id}
                           </Link>
                           {o.duplicateOfOrderId ? (
@@ -476,20 +523,16 @@ export function Orders() {
                         <TableCell className="whitespace-nowrap">
                           {o.createdAt ? formatDateTime(o.createdAt, { locale: dateLocale }) : '—'}
                         </TableCell>
-                        <TableCell>
-                          <Button variant="ghost" size="sm" onClick={() => navigate(`/orders/${o.id}`)}>
-                            {t('orders.viewOrder')}
-                          </Button>
-                        </TableCell>
                       </TableRow>
                     )
                   })}
                 </TableBody>
               </Table>
-              <Pagination meta={meta} onPageChange={setPage} t={t} />
+              <Pagination meta={meta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
             </>
           )}
         </Card>
+        </div>
       )}
 
       {/* Bulk confirm / cancel */}
@@ -622,7 +665,7 @@ function DuplicateReview({ onResolved }) {
                 return (
                   <TableRow key={o.id}>
                     <TableCell>
-                      <Link to={`/orders/${o.id}`} className="font-medium text-brand-600 hover:text-brand-700">
+                      <Link to={`/orders/${o.id}`} className="font-medium text-brand-700 hover:text-brand-800">
                         {o.orderNumber || o.id}
                       </Link>
                     </TableCell>

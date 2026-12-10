@@ -1,0 +1,2 @@
+external_order_id,customer_name,phone,city,address,sku,qty,unit_price,discount,shipping,source,notes
+YC-88412,Fatima Zahra,0612345678,Casablanca,12 Rue Moussa Bnou Noussair,RUFFLE-BORD-S,1,249,0,0,csv,"Called, confirmed 10:30"

@@ -67,7 +67,7 @@ export function AcceptInvite() {
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
             {error}
           </p>
-          <Link to="/login" className="block text-center text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">
+          <Link to="/login" className="block text-center text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
             {t('invite.backToLogin')}
           </Link>
         </div>

@@ -1,6 +1,7 @@
 import { api, unwrap } from './api'
 import { buildQuery } from './products'
 import { madToMinor } from '../lib/utils'
+import { addDaysToDateString, dateStringInTimezone } from '../lib/dates'
 
 // Finance — docs/API_DOCUMENTATION.md §10 (expenses, ledger, payouts,
 // reconciliation, profit) and §11 (dashboard, analytics).
@@ -238,9 +239,8 @@ export function triggerDownload(blob, filename) {
 
 /** Default date range for finance views: last 30 days, `YYYY-MM-DD`. */
 export function defaultFinanceRange() {
-  const end = new Date()
-  const start = new Date()
-  start.setDate(start.getDate() - 29)
-  const toISODate = (d) => d.toISOString().slice(0, 10)
-  return { startDate: toISODate(start), endDate: toISODate(end) }
+  // D6: defaults in the workspace timezone (Africa/Casablanca), not UTC —
+  // `toISOString()` near local midnight could shift the range by a day.
+  const endDate = dateStringInTimezone(new Date())
+  return { startDate: addDaysToDateString(endDate, -29), endDate }
 }

@@ -165,40 +165,50 @@ export function Dashboard() {
             ) : (
               <p className="text-3xl font-bold text-slate-900 dark:text-white">{memberCount ?? '—'}</p>
             )}
-            <Link to="/team" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+            <Link to="/team" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
               {t('nav.team')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </CardContent>
         </Card>
 
-        {storesAvailable ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <Store className="h-4 w-4 text-brand-600" aria-hidden="true" />
-                {t('dashboard.storesCard')}
-              </CardTitle>
-              <CardDescription>{t('dashboard.storesHint')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {storesQuery.isPending ? (
-                <Spinner label={t('common.loading')} />
-              ) : (
-                <p className="text-3xl font-bold text-slate-900 dark:text-white">{storeCount}</p>
-              )}
-              {storeCount === 0 && !storesQuery.isPending ? (
-                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('dashboard.noStoresHint')}</p>
-              ) : null}
-            </CardContent>
-          </Card>
-        ) : null}
+        {/* UX-15: the Stores card always renders — on error it shows an
+            error state + Retry (same pattern as the members card), instead
+            of silently disappearing. */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Store className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              {t('dashboard.storesCard')}
+            </CardTitle>
+            <CardDescription>{t('dashboard.storesHint')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {storesQuery.isPending ? (
+              <Spinner label={t('common.loading')} />
+            ) : storesQuery.isError ? (
+              <>
+                <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                  {apiErrorMessage(storesQuery.error, t('errors.serverError'))}
+                </p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => storesQuery.refetch()}>
+                  {t('common.retry')}
+                </Button>
+              </>
+            ) : (
+              <p className="text-3xl font-bold text-slate-900 dark:text-white">{storeCount}</p>
+            )}
+            {storesAvailable && storeCount === 0 && !storesQuery.isPending ? (
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('dashboard.noStoresHint')}</p>
+            ) : null}
+          </CardContent>
+        </Card>
       </div>
 
       {financeKpis ? (
         <div className="space-y-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{t('dashboard.financeTitle')}</h2>
-            <Link to="/finance" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+            <Link to="/finance" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
               {t('dashboard.viewFinance')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </div>
@@ -263,17 +273,17 @@ export function Dashboard() {
             <CardDescription>{t('dashboard.nextStepsHint')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Link to="/team" className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
+            <Link to="/team" className="focus-ring flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
               <span><span className="block text-sm font-medium">{t('dashboard.stepInviteTeam')}</span><span className="block text-xs text-slate-500">{t('dashboard.stepInviteTeamHint')}</span></span>
               <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
             </Link>
             {canManageStores ? (
-              <button type="button" onClick={() => { setStoreError(''); setStoreModalOpen(true) }} className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-start hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
+              <button type="button" onClick={() => { setStoreError(''); setStoreModalOpen(true) }} className="focus-ring flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-start hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
                 <span><span className="block text-sm font-medium">{t('dashboard.stepCreateStore')}</span><span className="block text-xs text-slate-500">{t('dashboard.stepCreateStoreHint')}</span></span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
               </button>
             ) : null}
-            <Link to="/settings" className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
+            <Link to="/settings" className="focus-ring flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 hover:bg-slate-50 dark:border-ink-700 dark:hover:bg-ink-800">
               <span><span className="block text-sm font-medium">{t('dashboard.stepCheckSettings')}</span><span className="block text-xs text-slate-500">{t('dashboard.stepCheckSettingsHint')}</span></span>
               <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 rtl:rotate-180" aria-hidden="true" />
             </Link>

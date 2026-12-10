@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -27,6 +27,8 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDate } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 
 const INVITABLE_ROLES = ['admin', 'manager', 'operator', 'viewer']
 const ALL_ROLES = ['owner', 'admin', 'manager', 'operator', 'viewer']
@@ -38,9 +40,14 @@ export function Members() {
   const { currentWorkspaceId, canManageTeam } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [roleFilter, setRoleFilter] = useState('all')
+  // UX-03: list state in the URL. Search is client-side here, so the
+  // debounce only smooths the visible filter (no query key involved).
+  const [params, setParams] = useListParams({ page: '1', search: '', role: 'all' })
+  const page = Number(params.page) || 1
+  const search = params.search
+  const roleFilter = params.role
+  const debouncedSearch = useDebouncedValue(search)
+  const linkRef = useRef(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteError, setInviteError] = useState('')
   // Phase 1 has no email provider, so the backend returns the raw invite
@@ -65,13 +72,13 @@ export function Members() {
   const meta = envelope?.meta || null
 
   const visibleMembers = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     return members.filter((m) => {
       if (roleFilter !== 'all' && (m.role || '').toLowerCase() !== roleFilter) return false
       if (!q) return true
       return (m.name || '').toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q)
     })
-  }, [members, search, roleFilter])
+  }, [members, debouncedSearch, roleFilter])
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['members', currentWorkspaceId] })
 
@@ -100,12 +107,25 @@ export function Members() {
 
   const copyInviteLink = async () => {
     if (!inviteLink) return
+    setInviteError('')
     try {
       await navigator.clipboard.writeText(inviteLink)
       setLinkCopied(true)
     } catch {
-      // Clipboard unavailable (permissions / insecure context): the link
-      // stays visible in the read-only field for manual copying.
+      // Clipboard API unavailable (permissions / insecure context) — fall
+      // back to selecting the field and copying from it (Integrations
+      // pattern, UX-27); the link stays visible for manual copying.
+      try {
+        linkRef.current?.focus()
+        linkRef.current?.select()
+        if (document.execCommand('copy')) {
+          setLinkCopied(true)
+        } else {
+          setInviteError(t('team.copyFailed'))
+        }
+      } catch {
+        setInviteError(t('team.copyFailed'))
+      }
     }
   }
 
@@ -160,13 +180,13 @@ export function Members() {
       <Card>
         <div className="border-b border-slate-100 px-4 py-3 dark:border-ink-800">
           <FilterBar
-            search={{ value: search, onChange: (v) => setSearch(v), placeholder: t('common.search') }}
+            search={{ value: search, onChange: (v) => setParams({ search: v }), placeholder: t('common.search') }}
             filters={[
               {
                 key: 'role',
                 label: t('team.role'),
                 value: roleFilter,
-                onChange: setRoleFilter,
+                onChange: (v) => setParams({ role: v }),
                 options: [
                   { value: 'all', label: t('common.all') },
                   ...ALL_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) })),
@@ -192,7 +212,7 @@ export function Members() {
             icon={UserPlus}
             title={t('team.noMembers')}
             description={t('team.noMembersHint')}
-            action={canManageTeam ? <Button onClick={() => setInviteOpen(true)}>{t('team.inviteMember')}</Button> : undefined}
+            action={canManageTeam ? <Button onClick={() => setInviteOpen(true)} aria-label={t('team.inviteMemberEmptyLabel')}>{t('team.inviteMember')}</Button> : undefined}
           />
         ) : (
           <>
@@ -214,7 +234,7 @@ export function Members() {
                       <TableCell>
                         <span className="block font-medium text-slate-900 dark:text-slate-100">{m.name || '—'}</span>
                         <span className="block text-xs text-slate-500" dir="ltr">{m.email || ''}</span>
-                        {m.invitedBy ? <span className="block text-xs text-slate-400">{t('team.invitedBy')}: {m.invitedBy}</span> : null}
+                        {m.invitedBy ? <span className="block text-xs text-slate-500">{t('team.invitedBy')}: {m.invitedBy}</span> : null}
                       </TableCell>
                       <TableCell>
                         {canManageTeam && roleKey !== 'owner' ? (
@@ -248,7 +268,7 @@ export function Members() {
                 })}
               </TableBody>
             </Table>
-            <Pagination meta={meta} onPageChange={setPage} t={t} />
+            <Pagination meta={meta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
           </>
         )}
       </Card>
@@ -265,7 +285,7 @@ export function Members() {
             <div className="space-y-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-ink-700">
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{t('team.inviteLinkLabel')}</p>
               <div className="flex gap-2">
-                <Input readOnly value={inviteLink} onFocus={(e) => e.target.select()} aria-label={t('team.inviteLinkLabel')} className="min-w-0 flex-1" />
+                <Input ref={linkRef} readOnly value={inviteLink} onFocus={(e) => e.target.select()} aria-label={t('team.inviteLinkLabel')} className="min-w-0 flex-1" />
                 <Button type="button" variant="secondary" onClick={copyInviteLink}>
                   {linkCopied ? t('team.linkCopied') : t('team.copyLink')}
                 </Button>

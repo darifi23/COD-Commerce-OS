@@ -2,7 +2,12 @@ import { cn } from '../../lib/utils'
 
 export function Table({ className, ...props }) {
   return (
-    <div className="w-full overflow-x-auto">
+    // Q2: `contain-paint` stops a wide table's min-content width leaking
+    // into the document's scrollable overflow area (a 320px Finance page
+    // scrolled horizontally even though the table sat inside this
+    // overflow-x-auto scroller). Auto table layout + the internal
+    // horizontal scroll are kept — only the leak is contained.
+    <div className="w-full min-w-0 max-w-full overflow-x-auto contain-paint">
       <table className={cn('w-full text-sm', className)} {...props} />
     </div>
   )

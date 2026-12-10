@@ -119,8 +119,8 @@ export function Billing() {
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t('billing.title')}</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('billing.subtitle')}</p>
+        <h1 className="page-title">{t('billing.title')}</h1>
+        <p className="page-subtitle">{t('billing.subtitle')}</p>
       </div>
 
       {/* Current plan */}

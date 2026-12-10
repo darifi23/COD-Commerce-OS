@@ -89,11 +89,11 @@ export function Onboarding() {
   return (
     <AuthLayout title={t('onboarding.title')} subtitle={t('onboarding.subtitle')}>
       <div className="mb-6 flex items-center gap-2 text-xs font-medium">
-        <span className={`rounded-full px-2.5 py-1 ${step === 1 ? 'bg-brand-600 text-white' : 'bg-brand-100 text-brand-700'}`}>
+        <span className={`rounded-full px-2.5 py-1 ${step === 1 ? 'bg-brand-700 text-white' : 'bg-brand-100 text-brand-700'}`}>
           1 · {t('onboarding.stepWorkspace')}
         </span>
         <span className="text-slate-300" aria-hidden="true">→</span>
-        <span className={`rounded-full px-2.5 py-1 ${step === 2 ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+        <span className={`rounded-full px-2.5 py-1 ${step === 2 ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-500'}`}>
           2 · {t('onboarding.stepStore')}
         </span>
       </div>

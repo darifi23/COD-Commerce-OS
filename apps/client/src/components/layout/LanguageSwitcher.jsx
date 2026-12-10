@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { Check, ChevronDown, Globe } from 'lucide-react'
 import { SUPPORTED_LOCALES, useLanguage } from '../../i18n/LanguageContext'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { useMenuKeyboard } from '../../hooks/useMenuKeyboard'
 import { cn } from '../../lib/utils'
 
 export function LanguageSwitcher({ className }) {
   const { locale, setLocale, t } = useLanguage()
   const [open, setOpen] = useState(false)
   const ref = useClickOutside(() => setOpen(false))
+  const { menuRef, triggerRef } = useMenuKeyboard(open, () => setOpen(false))
   const current = SUPPORTED_LOCALES.find((l) => l.code === locale) || SUPPORTED_LOCALES[0]
 
   return (
     <div ref={ref} className={cn('relative', className)}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:h-9 dark:text-slate-200 dark:hover:bg-ink-800"
+        className="focus-ring inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:h-9 dark:text-slate-200 dark:hover:bg-ink-800"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t('auth.language')}
@@ -26,6 +29,7 @@ export function LanguageSwitcher({ className }) {
       </button>
       {open ? (
         <div
+          ref={menuRef}
           role="listbox"
           className="animate-pop absolute end-0 z-50 mt-2 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-ink-700 dark:bg-ink-850"
         >

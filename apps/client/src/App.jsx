@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
 import { AppShell } from './components/layout/AppShell'
 import { Skeleton } from './components/ui/Skeleton'
+import { ErrorBoundary } from './components/ui/ErrorBoundary'
 import { useLanguage } from './i18n/LanguageContext'
 
 // Login/Register stay eager: they are the entry point for logged-out users.
@@ -29,6 +30,7 @@ const Returns = lazy(() => import('./pages/Returns'))
 const Billing = lazy(() => import('./pages/Billing'))
 const Members = lazy(() => import('./pages/Members'))
 const Settings = lazy(() => import('./pages/Settings'))
+const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
   return (
@@ -82,9 +84,12 @@ function RequireWorkspace({ children }) {
 }
 
 export default function App() {
+  // UX-02: a failed lazy chunk or render error inside the routes shows the
+  // boundary card instead of whitescreening the app.
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
+    <ErrorBoundary>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
         <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
@@ -133,8 +138,11 @@ export default function App() {
           <Route path="/billing" element={<Billing />} />
           <Route path="/settings" element={<Settings />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* UX-19: unknown routes render a real 404 page, not a silent
+            redirect to the dashboard. */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   )
 }

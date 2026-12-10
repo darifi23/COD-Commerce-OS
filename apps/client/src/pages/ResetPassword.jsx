@@ -53,7 +53,7 @@ export function ResetPassword() {
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
             {t('auth.resetTokenMissing')}
           </p>
-          <Link to="/forgot-password" className="inline-block text-sm font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/forgot-password" className="inline-block text-sm font-medium text-brand-700 hover:text-brand-800">
             {t('auth.forgotPassword')}
           </Link>
         </div>
@@ -61,7 +61,7 @@ export function ResetPassword() {
         <div className="space-y-4 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-brand-600" aria-hidden="true" />
           <p className="text-sm text-slate-600 dark:text-slate-300">{t('auth.resetSuccess')}</p>
-          <Link to="/login" className="inline-block text-sm font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="inline-block text-sm font-medium text-brand-700 hover:text-brand-800">
             {t('auth.logInHere')}
           </Link>
         </div>
@@ -82,7 +82,7 @@ export function ResetPassword() {
             {isSubmitting ? <Spinner label={t('common.loading')} /> : t('auth.resetPasswordButton')}
           </Button>
           <p className="text-center text-sm text-slate-500 dark:text-slate-400">
-            <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+            <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800">
               {t('auth.backToLogin')}
             </Link>
           </p>

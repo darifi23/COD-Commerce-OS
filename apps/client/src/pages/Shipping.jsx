@@ -31,6 +31,9 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDate, formatDateTime, formatMoney } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { dateRangeError } from '../lib/dates'
 
 // Shipping (Phase 4, task 4.8) — docs/API_DOCUMENTATION.md §9.1.
 // Sendit (first live carrier, chosen 2026-12-10): the detail modal
@@ -163,7 +166,7 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
                 <dt className="text-slate-500 dark:text-slate-400">{t('shipping.order')}</dt>
                 <dd className="font-medium">
                   {detail.orderId ? (
-                    <Link to={`/orders/${detail.orderId}`} className="text-brand-600 hover:text-brand-700">
+                    <Link to={`/orders/${detail.orderId}`} className="text-brand-700 hover:text-brand-800">
                       {detail.orderNumber || detail.orderId}
                     </Link>
                   ) : (detail.orderNumber || '—')}
@@ -231,7 +234,7 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
                 <p className="text-sm text-slate-500 dark:text-slate-400">{t('shipping.sendit.rateHint')}</p>
                 {detail.labelUrl ? (
                   <p>
-                    <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-600 hover:text-brand-700">
+                    <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:text-brand-800">
                       {t('shipping.viewLabel')}
                     </a>
                   </p>
@@ -240,7 +243,7 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
             ) : null}
             {!isSendit && detail.labelUrl ? (
               <p>
-                <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-600 hover:text-brand-700">
+                <a href={detail.labelUrl} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:text-brand-800">
                   {t('shipping.viewLabel')}
                 </a>
               </p>
@@ -461,12 +464,16 @@ function CreateShipmentModal({ open, onClose }) {
 export function Shipping() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
-  const [page, setPage] = useState(1)
-  const [carrierId, setCarrierId] = useState('all')
-  const [status, setStatus] = useState('all')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [search, setSearch] = useState('')
+  // UX-03: list state in the URL. UX-04: search debounced before the query key.
+  const [params, setParams] = useListParams({ page: '1', carrier: 'all', status: 'all', startDate: '', endDate: '', search: '' })
+  const page = Number(params.page) || 1
+  const carrierId = params.carrier
+  const status = params.status
+  const startDate = params.startDate
+  const endDate = params.endDate
+  const search = params.search
+  const debouncedSearch = useDebouncedValue(search)
+  const rangeError = dateRangeError(startDate, endDate)
   const [detailShipment, setDetailShipment] = useState(null)
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -474,7 +481,7 @@ export function Shipping() {
   const canCreate = canManageOrders(role)
 
   const shipmentsQuery = useQuery({
-    queryKey: ['shipments', currentWorkspaceId, page, carrierId, status, startDate, endDate, search],
+    queryKey: ['shipments', currentWorkspaceId, page, carrierId, status, startDate, endDate, debouncedSearch],
     queryFn: () =>
       shipmentService.list({
         page,
@@ -483,7 +490,7 @@ export function Shipping() {
         carrierId: carrierId === 'all' ? undefined : carrierId,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
       }),
     enabled: Boolean(currentWorkspaceId),
     retry: false,
@@ -540,11 +547,11 @@ export function Shipping() {
               type="search"
               placeholder={t('shipping.searchPlaceholder')}
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+              onChange={(e) => setParams({ search: e.target.value })}
             />
           </FormField>
           <FormField label={t('shipping.carrier')} htmlFor="ship-carrier">
-            <Select id="ship-carrier" value={carrierId} onChange={(e) => { setCarrierId(e.target.value); setPage(1) }}>
+            <Select id="ship-carrier" value={carrierId} onChange={(e) => setParams({ carrier: e.target.value })}>
               <option value="all">{t('common.all')}</option>
               {filterCarriers.map((c) => (
                 <option key={c.carrierId} value={c.carrierId}>{c.name || c.carrierName || c.carrierId}</option>
@@ -552,7 +559,7 @@ export function Shipping() {
             </Select>
           </FormField>
           <FormField label={t('shipping.status')} htmlFor="ship-status">
-            <Select id="ship-status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
+            <Select id="ship-status" value={status} onChange={(e) => setParams({ status: e.target.value })}>
               <option value="all">{t('common.all')}</option>
               {['created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'delivery_problem', 'returned', 'cancelled'].map((s) => {
                 const key = `shipping.statuses.${s}`
@@ -562,11 +569,14 @@ export function Shipping() {
             </Select>
           </FormField>
           <FormField label={t('finance.startDate')} htmlFor="ship-start">
-            <Input id="ship-start" type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1) }} />
+            <Input id="ship-start" type="date" value={startDate} max={endDate || undefined} onChange={(e) => setParams({ startDate: e.target.value })} />
           </FormField>
           <FormField label={t('finance.endDate')} htmlFor="ship-end">
-            <Input id="ship-end" type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1) }} />
+            <Input id="ship-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setParams({ endDate: e.target.value })} />
           </FormField>
+          {rangeError ? (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -597,7 +607,7 @@ export function Shipping() {
               icon={Package}
               title={t('shipping.noShipments')}
               description={t('shipping.noShipmentsHint')}
-              action={canCreate ? <Button onClick={() => setCreateOpen(true)}>{t('shipping.createShipment')}</Button> : undefined}
+              action={canCreate ? <Button onClick={() => setCreateOpen(true)} aria-label={t('shipping.createShipmentEmptyLabel')}>{t('shipping.createShipment')}</Button> : undefined}
             />
           ) : (
             <>
@@ -620,7 +630,7 @@ export function Shipping() {
                       <TableRow key={s.id}>
                         <TableCell className="font-medium">
                           {s.orderId ? (
-                            <Link to={`/orders/${s.orderId}`} className="text-brand-600 hover:text-brand-700">
+                            <Link to={`/orders/${s.orderId}`} className="text-brand-700 hover:text-brand-800">
                               {s.orderNumber || s.orderId}
                             </Link>
                           ) : (s.orderNumber || '—')}
@@ -641,7 +651,7 @@ export function Shipping() {
                   </TableBody>
                 </Table>
               </div>
-              <Pagination meta={meta} onPageChange={setPage} t={t} />
+              <Pagination meta={meta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
             </>
           )}
         </CardContent>

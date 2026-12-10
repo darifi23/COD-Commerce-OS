@@ -43,7 +43,7 @@ export function ForgotPassword() {
         <div className="space-y-4 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-brand-600" aria-hidden="true" />
           <p className="text-sm text-slate-600 dark:text-slate-300">{t('auth.resetLinkSent')}</p>
-          <Link to="/login" className="inline-block text-sm font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="inline-block text-sm font-medium text-brand-700 hover:text-brand-800">
             {t('auth.backToLogin')}
           </Link>
         </div>
@@ -61,7 +61,7 @@ export function ForgotPassword() {
             {isSubmitting ? <Spinner label={t('common.loading')} /> : t('auth.sendResetLink')}
           </Button>
           <p className="text-center text-sm text-slate-500 dark:text-slate-400">
-            <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+            <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800">
               {t('auth.backToLogin')}
             </Link>
           </p>

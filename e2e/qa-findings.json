@@ -1,0 +1,2053 @@
+{
+  "startedAt": "2026-12-10T23:38:19.412Z",
+  "routes": [
+    {
+      "name": "GET /dashboard renders",
+      "status": "pass",
+      "evidence": "bodyChars=1600 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /orders renders",
+      "status": "pass",
+      "evidence": "bodyChars=1103 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /products renders",
+      "status": "pass",
+      "evidence": "bodyChars=493 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /customers renders",
+      "status": "pass",
+      "evidence": "bodyChars=541 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /finance renders",
+      "status": "pass",
+      "evidence": "bodyChars=1385 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /reconciliation renders",
+      "status": "pass",
+      "evidence": "bodyChars=1175 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /analytics renders",
+      "status": "pass",
+      "evidence": "bodyChars=2573 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /integrations renders",
+      "status": "pass",
+      "evidence": "bodyChars=1935 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /shipping renders",
+      "status": "pass",
+      "evidence": "bodyChars=750 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /automation renders",
+      "status": "pass",
+      "evidence": "bodyChars=780 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /returns renders",
+      "status": "pass",
+      "evidence": "bodyChars=556 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /team renders",
+      "status": "pass",
+      "evidence": "bodyChars=468 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /billing renders",
+      "status": "pass",
+      "evidence": "bodyChars=1835 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /settings renders",
+      "status": "pass",
+      "evidence": "bodyChars=851 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /orders/:id renders",
+      "status": "pass",
+      "evidence": "bodyChars=1652 hasCMD=true"
+    },
+    {
+      "name": "Refresh on /dashboard keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/dashboard bodyChars=1598"
+    },
+    {
+      "name": "Refresh on /orders keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/orders bodyChars=1101"
+    },
+    {
+      "name": "Refresh on /products keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/products bodyChars=495"
+    },
+    {
+      "name": "Refresh on /customers keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/customers bodyChars=541"
+    },
+    {
+      "name": "Refresh on /finance keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/finance bodyChars=1347"
+    },
+    {
+      "name": "Refresh on /reconciliation keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/reconciliation bodyChars=1287"
+    },
+    {
+      "name": "Refresh on /analytics keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/analytics bodyChars=2601"
+    },
+    {
+      "name": "Refresh on /integrations keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/integrations bodyChars=1937"
+    },
+    {
+      "name": "Refresh on /shipping keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/shipping bodyChars=752"
+    },
+    {
+      "name": "Refresh on /automation keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/automation bodyChars=782"
+    },
+    {
+      "name": "Refresh on /returns keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/returns bodyChars=558"
+    },
+    {
+      "name": "Refresh on /team keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/team bodyChars=472"
+    },
+    {
+      "name": "Refresh on /billing keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/billing bodyChars=1837"
+    },
+    {
+      "name": "Refresh on /settings keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/settings bodyChars=853"
+    },
+    {
+      "name": "Refresh on /orders/6b1b3565577c916f95cfa6dd keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/orders/6b1b3565577c916f95cfa6dd bodyChars=1120"
+    },
+    {
+      "name": "Back/forward navigation",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /dashboard redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /orders redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /finance redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /orders/6b1b3565577c916f95cfa6dd redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Unknown route renders the 404 page (UX-19)",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/does-not-exist-qa"
+    },
+    {
+      "name": "GET /dashboard renders",
+      "status": "pass",
+      "evidence": "bodyChars=1600 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /orders renders",
+      "status": "pass",
+      "evidence": "bodyChars=1103 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /products renders",
+      "status": "pass",
+      "evidence": "bodyChars=493 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /customers renders",
+      "status": "pass",
+      "evidence": "bodyChars=541 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /finance renders",
+      "status": "pass",
+      "evidence": "bodyChars=1385 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /reconciliation renders",
+      "status": "pass",
+      "evidence": "bodyChars=1175 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /analytics renders",
+      "status": "pass",
+      "evidence": "bodyChars=2573 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /integrations renders",
+      "status": "pass",
+      "evidence": "bodyChars=1935 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /shipping renders",
+      "status": "pass",
+      "evidence": "bodyChars=750 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /automation renders",
+      "status": "pass",
+      "evidence": "bodyChars=780 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /returns renders",
+      "status": "pass",
+      "evidence": "bodyChars=556 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /team renders",
+      "status": "pass",
+      "evidence": "bodyChars=468 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /billing renders",
+      "status": "pass",
+      "evidence": "bodyChars=1835 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /settings renders",
+      "status": "pass",
+      "evidence": "bodyChars=851 mainVisible=true activeNav=true"
+    },
+    {
+      "name": "GET /orders/:id renders",
+      "status": "pass",
+      "evidence": "bodyChars=1652 hasCMD=true"
+    },
+    {
+      "name": "Refresh on /dashboard keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/dashboard bodyChars=1598"
+    },
+    {
+      "name": "Refresh on /orders keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/orders bodyChars=1101"
+    },
+    {
+      "name": "Refresh on /products keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/products bodyChars=495"
+    },
+    {
+      "name": "Refresh on /customers keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/customers bodyChars=541"
+    },
+    {
+      "name": "Refresh on /finance keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/finance bodyChars=1347"
+    },
+    {
+      "name": "Refresh on /reconciliation keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/reconciliation bodyChars=1287"
+    },
+    {
+      "name": "Refresh on /analytics keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/analytics bodyChars=2601"
+    },
+    {
+      "name": "Refresh on /integrations keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/integrations bodyChars=1937"
+    },
+    {
+      "name": "Refresh on /shipping keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/shipping bodyChars=752"
+    },
+    {
+      "name": "Refresh on /automation keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/automation bodyChars=782"
+    },
+    {
+      "name": "Refresh on /returns keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/returns bodyChars=558"
+    },
+    {
+      "name": "Refresh on /team keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/team bodyChars=472"
+    },
+    {
+      "name": "Refresh on /billing keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/billing bodyChars=1837"
+    },
+    {
+      "name": "Refresh on /settings keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/settings bodyChars=853"
+    },
+    {
+      "name": "Refresh on /orders/6b1b36e12af2d7be1d23c2db keeps route + renders",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/orders/6b1b36e12af2d7be1d23c2db bodyChars=1120"
+    },
+    {
+      "name": "Back/forward navigation",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /dashboard redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /orders redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /finance redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Logged-out /orders/6b1b36e12af2d7be1d23c2db redirects to /login",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Unknown route renders the 404 page (UX-19)",
+      "status": "pass",
+      "evidence": "url=http://localhost:5173/does-not-exist-qa"
+    }
+  ],
+  "interactions": [
+    {
+      "name": "Workspace switcher opens + lists current workspace",
+      "status": "pass",
+      "evidence": "options=1"
+    },
+    {
+      "name": "Language switcher switches UI to French",
+      "status": "pass",
+      "evidence": "nav shows Tableau de bord"
+    },
+    {
+      "name": "Language switcher switches UI back to English",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "User menu opens, shows email, closes on outside click",
+      "status": "pass",
+      "evidence": "showsEmail=true"
+    },
+    {
+      "name": "Customers: create customer form submits",
+      "status": "pass",
+      "evidence": "row QA Customer visible"
+    },
+    {
+      "name": "Finance: add expense form submits",
+      "status": "pass",
+      "evidence": "12.50 visible"
+    },
+    {
+      "name": "Orders import: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Reconciliation payout: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Products create: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Automation rule: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Returns request: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Shipping create: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Team invite: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Integrations: Connect modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: search finds CMD-000001",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: search with no match shows empty state",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: status filter select present",
+      "status": "pass",
+      "evidence": "options=All statuses,New,Awaiting confirmation,Confirmed,Ready to ship,Shipped,In transit,Delivery problem"
+    },
+    {
+      "name": "Orders: CSV export downloads",
+      "status": "pass",
+      "evidence": "orders-export.csv 430 bytes"
+    },
+    {
+      "name": "Orders: import template downloads",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Settings: save changes",
+      "status": "pass",
+      "evidence": "saved toast visible"
+    },
+    {
+      "name": "Sidebar collapse/expand",
+      "status": "pass",
+      "evidence": "collapsedWidth=true"
+    },
+    {
+      "name": "Workspace switcher opens + lists current workspace",
+      "status": "pass",
+      "evidence": "options=1"
+    },
+    {
+      "name": "Language switcher switches UI to French",
+      "status": "pass",
+      "evidence": "nav shows Tableau de bord"
+    },
+    {
+      "name": "Language switcher switches UI back to English",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "User menu opens, shows email, closes on outside click",
+      "status": "pass",
+      "evidence": "showsEmail=true"
+    },
+    {
+      "name": "Customers: create customer form submits",
+      "status": "pass",
+      "evidence": "row QA Customer visible"
+    },
+    {
+      "name": "Finance: add expense form submits",
+      "status": "pass",
+      "evidence": "12.50 visible"
+    },
+    {
+      "name": "Orders import: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Reconciliation payout: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Products create: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Automation rule: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Returns request: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Shipping create: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Team invite: modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Integrations: Connect modal opens + Escape closes",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: search finds CMD-000001",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: search with no match shows empty state",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Orders: status filter select present",
+      "status": "pass",
+      "evidence": "options=All statuses,New,Awaiting confirmation,Confirmed,Ready to ship,Shipped,In transit,Delivery problem"
+    },
+    {
+      "name": "Orders: CSV export downloads",
+      "status": "pass",
+      "evidence": "orders-export.csv 430 bytes"
+    },
+    {
+      "name": "Orders: import template downloads",
+      "status": "pass",
+      "evidence": ""
+    },
+    {
+      "name": "Settings: save changes",
+      "status": "pass",
+      "evidence": "saved toast visible"
+    },
+    {
+      "name": "Sidebar collapse/expand",
+      "status": "pass",
+      "evidence": "collapsedWidth=true"
+    }
+  ],
+  "consoleErrors": [
+    {
+      "tag": "main",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "routing",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "a11y",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "main",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "routing",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "logged-out",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "a11y",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    },
+    {
+      "tag": "responsive-auth",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "location": "http://localhost:5173/api/v1/auth/me"
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/finance-C0LGm6aC.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/products-Cb527r_z.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/dates-BM40ovZ5.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/Card-BaWUoygH.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/EmptyState-CHomKhzk.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/Modal-VROm-gie.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/billing-CqF8VZ-O.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/api/v1/workspaces/6b1b3530577c916f95cfa12f",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/EmptyState-CHomKhzk.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/Modal-VROm-gie.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/billing-CqF8VZ-O.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/Card-BaWUoygH.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/billing-CqF8VZ-O.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/billing-CqF8VZ-O.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "main",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "routing",
+      "url": "http://localhost:5173/api/v1/workspaces/6b1b36dc2af2d7be1d23c22f",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "logged-out",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/api/v1/workspaces/6b1b370c2af2d7be1d23c697",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/billing-CqF8VZ-O.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "a11y",
+      "url": "http://localhost:5173/api/v1/workspaces/6b1b37992af2d7be1d23ce93",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-BmRgcSdD.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/AiBadge-BywCLT0h.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/assets/Badge-DB-fM7Jm.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive",
+      "url": "http://localhost:5173/api/v1/workspaces/6b1b37eff96915924faabbe6",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "tag": "responsive-auth",
+      "url": "http://localhost:5173/api/v1/auth/me",
+      "status": 401
+    }
+  ],
+  "responsive": [
+    {
+      "name": "dashboard @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "orders @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "products @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "dashboard @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "orders @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "products @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "dashboard @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "orders @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "products @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "dashboard @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "orders @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "products @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "dashboard @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "orders @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "finance @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "products @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "settings @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "orders @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "finance @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "products @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "settings @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orders @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "finance @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "products @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "settings @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orders @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "finance @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "products @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "settings @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orders @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "finance @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "products @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "settings @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "login @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    },
+    {
+      "name": "register @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    },
+    {
+      "name": "dashboard @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "orders @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "products @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "dashboard @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "orders @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "products @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "dashboard @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "orders @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "products @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "dashboard @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "orders @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "products @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "dashboard @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "orders @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "finance @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "products @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "settings @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "orders @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "finance @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "products @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "settings @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orders @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "finance @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "products @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "settings @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orders @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "finance @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "products @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "settings @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orders @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "finance @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "products @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "settings @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "login @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    },
+    {
+      "name": "register @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    },
+    {
+      "name": "dashboard @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "orders @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "products @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 320px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=320 clipped=none"
+    },
+    {
+      "name": "dashboard @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "orders @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=BUTTON.focus-ring rounded-lg border border-slate-200 bg-white px-4  | TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end"
+    },
+    {
+      "name": "reconciliation @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "products @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 375px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=375 clipped=none"
+    },
+    {
+      "name": "dashboard @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "orders @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "products @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=390 clipped=none"
+    },
+    {
+      "name": "dashboard @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "orders @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "orderdetail @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "finance @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 font-medium text-end | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "reconciliation @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "products @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TH.px-4 py-3 text-start font-medium"
+    },
+    {
+      "name": "settings @ 430px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=430 clipped=none"
+    },
+    {
+      "name": "dashboard @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "orders @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "finance @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "products @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "settings @ 768px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=768 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "orders @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=TABLE.w-full text-sm | THEAD.border-b border-slate-200 text-start text-xs uppercase track | TR.border-b border-slate-100 transition-colors hover:bg-slate-5 | TH.px-4 py-3 text-start font-medium | TBODY.[&_tr:last-child]:border-0"
+    },
+    {
+      "name": "orderdetail @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "finance @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "products @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "settings @ 1024px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1024 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orders @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "finance @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "products @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "settings @ 1280px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1280 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orders @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "finance @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "products @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "settings @ 1440px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1440 clipped=none"
+    },
+    {
+      "name": "dashboard @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orders @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "orderdetail @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "finance @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "reconciliation @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "products @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "settings @ 1920px",
+      "status": "pass",
+      "evidence": "overflow=0px scrollW=1920 clipped=none"
+    },
+    {
+      "name": "login @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    },
+    {
+      "name": "register @ 390px",
+      "status": "pass",
+      "evidence": "overflow=0px"
+    }
+  ],
+  "a11y": [
+    {
+      "name": "Keyboard: Tab reaches workspace switcher, Enter opens, Escape closes",
+      "status": "pass",
+      "evidence": "tabs=17 focusVisible=true opened=true closed=true"
+    },
+    {
+      "name": "Keyboard: modal traps/starts focus, Escape closes",
+      "status": "pass",
+      "evidence": "focusInsideModal=true"
+    },
+    {
+      "name": "Touch targets ≥24px at 390px (header/nav/main buttons)",
+      "status": "pass",
+      "evidence": "none under 24px"
+    },
+    {
+      "name": "Keyboard: Tab reaches workspace switcher, Enter opens, Escape closes",
+      "status": "pass",
+      "evidence": "tabs=17 focusVisible=true opened=true closed=true"
+    },
+    {
+      "name": "Keyboard: modal traps/starts focus, Escape closes",
+      "status": "pass",
+      "evidence": "focusInsideModal=true"
+    },
+    {
+      "name": "Touch targets ≥24px at 390px (header/nav/main buttons)",
+      "status": "pass",
+      "evidence": "none under 24px"
+    }
+  ],
+  "notes": [
+    "orderId=6b1b3535577c916f95cfa1df user=qa-main-mxi6rx8jcexe@example.ma",
+    "routing user=qa-route-mxi6szblxv23@example.ma",
+    "responsive user=qa-resp-mxi6tprpupx6@example.ma",
+    "a11y user=qa-a11y-mxi6vkkoxaps@example.ma",
+    "orderId=6b1b36892af2d7be1d23bddd user=qa-main-mxi6z6saamr2@example.ma",
+    "routing user=qa-route-mxi712xoagb2@example.ma",
+    "responsive user=qa-resp-mxi722i181vg@example.ma",
+    "a11y user=qa-a11y-mxi753u62emq@example.ma",
+    "responsive user=qa-resp-mxi76yflx3qp@example.ma"
+  ],
+  "finishedAt": "2026-12-10T23:40:15.229Z"
+}

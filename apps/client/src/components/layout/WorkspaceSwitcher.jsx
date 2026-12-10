@@ -3,6 +3,7 @@ import { Building2, Check, ChevronDown } from 'lucide-react'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { useMenuKeyboard } from '../../hooks/useMenuKeyboard'
 import { cn } from '../../lib/utils'
 
 export function WorkspaceSwitcher({ className }) {
@@ -10,15 +11,17 @@ export function WorkspaceSwitcher({ className }) {
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const ref = useClickOutside(() => setOpen(false))
+  const { menuRef, triggerRef } = useMenuKeyboard(open, () => setOpen(false))
 
   if (!currentWorkspace) return null
 
   return (
     <div ref={ref} className={cn('relative', className)}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-11 max-w-36 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:h-9 sm:max-w-56 dark:border-ink-600 dark:text-slate-200 dark:hover:bg-ink-800"
+        className="focus-ring inline-flex h-11 max-w-36 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:h-9 sm:max-w-56 dark:border-ink-600 dark:text-slate-200 dark:hover:bg-ink-800"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t('nav.switchWorkspace')}
@@ -29,6 +32,7 @@ export function WorkspaceSwitcher({ className }) {
       </button>
       {open ? (
         <div
+          ref={menuRef}
           role="listbox"
           className="animate-pop absolute start-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-ink-700 dark:bg-ink-850"
         >

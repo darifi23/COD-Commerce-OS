@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useWorkspace } from '../contexts/WorkspaceContext'
+import { useTheme } from '../contexts/ThemeContext'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { workspaceService } from '../services/workspaces'
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, FormField, Input, Select, Spinner } from '../components/ui'
@@ -22,6 +24,7 @@ const TIMEZONES = ['Africa/Casablanca', 'Europe/Paris', 'UTC']
 export function Settings() {
   const { currentWorkspace, currentWorkspaceId, workspaceDetail, workspaceLoading, role, canManageSettings } = useWorkspace()
   const { t } = useLanguage()
+  const { theme, setTheme } = useTheme()
   const queryClient = useQueryClient()
 
   const ws = workspaceDetail || currentWorkspace || {}
@@ -80,6 +83,17 @@ export function Settings() {
       reset(undefined, { keepValues: true })
     },
   })
+
+  // UX-18: warn before leaving the page with unsaved Settings changes
+  // (browser beforeunload; the browser shows its own standard prompt).
+  useEffect(() => {
+    if (!isDirty) return undefined
+    const onBeforeUnload = (e) => {
+      e.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty])
 
   const onSubmit = (values) => updateMutation.mutate(values)
   const errorMessage = updateMutation.isError ? apiErrorMessage(updateMutation.error, t('errors.serverError')) : ''
@@ -148,6 +162,40 @@ export function Settings() {
           </CardContent>
         </Card>
       )}
+
+      {/* UX-01: theme control — Light / Dark / System (persisted in
+          localStorage `cco.theme`, applied to <html> before first paint). */}
+      <Card className="max-w-2xl">
+        <CardHeader>
+          <CardTitle>{t('theme.label')}</CardTitle>
+          <CardDescription>{t('theme.hint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('theme.label')}>
+            {[
+              { value: 'light', icon: Sun, label: t('theme.light') },
+              { value: 'dark', icon: Moon, label: t('theme.dark') },
+              { value: 'system', icon: Monitor, label: t('theme.system') },
+            ].map(({ value, icon: Icon, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={theme === value}
+                onClick={() => setTheme(value)}
+                className={
+                  theme === value
+                    ? 'focus-ring flex min-h-11 items-center gap-2 rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white'
+                    : 'focus-ring flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-ink-600 dark:text-slate-200 dark:hover:bg-ink-800'
+                }
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className="max-w-2xl">
         <CardHeader>

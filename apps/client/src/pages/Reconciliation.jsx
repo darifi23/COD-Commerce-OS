@@ -33,6 +33,8 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDate, formatMoney, madToMinor, minorToMad } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { dateRangeError, dateStringInTimezone } from '../lib/dates'
 
 // Reconciliation (Phase 3) — docs/API_DOCUMENTATION.md §10.3.
 // Expected vs delivered vs settled vs outstanding COD, by carrier and
@@ -105,7 +107,7 @@ function PayoutModal({ open, onClose, carriers, unsettledOrders, onSaved }) {
       carrierId: '',
       carrierName: '',
       payoutReference: '',
-      payoutDate: new Date().toISOString().slice(0, 10),
+      payoutDate: dateStringInTimezone(new Date()),
       totalAmountMad: '',
     },
   })
@@ -246,7 +248,7 @@ function PayoutModal({ open, onClose, carriers, unsettledOrders, onSaved }) {
                       id={`payout-order-${o.id}`}
                       checked={checked}
                       onChange={() => toggleOrder(o)}
-                      className="h-5 w-5 shrink-0 accent-brand-600"
+                      className="h-5 w-5 shrink-0 accent-brand-700"
                     />
                     <label htmlFor={`payout-order-${o.id}`} className="min-w-0 flex-1 text-sm font-medium text-slate-700 dark:text-slate-200">
                       {o.orderNumber || o.id}
@@ -359,7 +361,7 @@ function PayoutRow({ payout, carriers, canDispute }) {
                     {allocations.map((a) => (
                       <TableRow key={a.orderId || a.orderNumber}>
                         <TableCell className="font-medium">
-                          {a.orderId ? <Link to={`/orders/${a.orderId}`} className="text-brand-600 hover:text-brand-700">{a.orderNumber || a.orderId}</Link> : (a.orderNumber || '—')}
+                          {a.orderId ? <Link to={`/orders/${a.orderId}`} className="text-brand-700 hover:text-brand-800">{a.orderNumber || a.orderId}</Link> : (a.orderNumber || '—')}
                         </TableCell>
                         <TableCell className="text-end">{formatMoney(a.amount, 'MAD', locale)}</TableCell>
                         <TableCell>{a.status ? <SettlementBadge status={a.status} /> : '—'}</TableCell>
@@ -391,9 +393,17 @@ function PayoutRow({ payout, carriers, canDispute }) {
 export function Reconciliation() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
-  const [range, setRange] = useState(() => defaultFinanceRange())
-  const [carrierId, setCarrierId] = useState('all')
-  const [payoutPage, setPayoutPage] = useState(1)
+  // UX-03: range, carrier and payout page in the URL. Defaults come from
+  // defaultFinanceRange() (workspace timezone, D6).
+  const defaultRange = defaultFinanceRange()
+  const [params, setParams] = useListParams({ page: '1', carrier: 'all', startDate: defaultRange.startDate, endDate: defaultRange.endDate })
+  const range = { startDate: params.startDate, endDate: params.endDate }
+  const setRange = (patch) => setParams(typeof patch === 'function' ? patch(range) : patch)
+  const carrierId = params.carrier
+  const setCarrierId = (value) => setParams({ carrier: value })
+  const payoutPage = Number(params.page) || 1
+  const setPayoutPage = (value) => setParams({ page: String(value) })
+  const rangeError = dateRangeError(range.startDate, range.endDate)
   const [payoutModalOpen, setPayoutModalOpen] = useState(false)
 
   const canView = canViewFinance(role)
@@ -536,10 +546,10 @@ export function Reconciliation() {
       <Card>
         <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-3">
           <FormField label={t('finance.startDate')} htmlFor="recon-start">
-            <Input id="recon-start" type="date" value={range.startDate} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))} />
+            <Input id="recon-start" type="date" value={range.startDate} max={range.endDate || undefined} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))} />
           </FormField>
           <FormField label={t('finance.endDate')} htmlFor="recon-end">
-            <Input id="recon-end" type="date" value={range.endDate} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} />
+            <Input id="recon-end" type="date" value={range.endDate} min={range.startDate || undefined} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} />
           </FormField>
           <FormField label={t('reconciliation.carrier')} htmlFor="recon-carrier">
             <Select id="recon-carrier" value={carrierId} onChange={(e) => { setCarrierId(e.target.value); setPayoutPage(1) }}>
@@ -550,6 +560,9 @@ export function Reconciliation() {
             </Select>
           </FormField>
         </CardContent>
+        {rangeError ? (
+          <p role="alert" className="px-4 pb-3 text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+        ) : null}
       </Card>
 
       {reconQuery.isPending ? (
@@ -653,7 +666,7 @@ export function Reconciliation() {
                   {unsettledOrders.map((o) => (
                     <TableRow key={o.id}>
                       <TableCell className="font-medium">
-                        <Link to={`/orders/${o.id}`} className="text-brand-600 hover:text-brand-700">{o.orderNumber || o.id}</Link>
+                        <Link to={`/orders/${o.id}`} className="text-brand-700 hover:text-brand-800">{o.orderNumber || o.id}</Link>
                       </TableCell>
                       <TableCell><SettlementBadge status={orderSettlementStatus(o)} /></TableCell>
                       <TableCell className="text-end">{formatMoney(o.codAmountMinor ?? o.totalMinor, 'MAD', locale)}</TableCell>
@@ -694,7 +707,7 @@ export function Reconciliation() {
                     <TableRow key={e.orderId || `${e.type}-${i}`}>
                       <TableCell><Badge variant="warning">{e.type}</Badge></TableCell>
                       <TableCell className="font-medium">
-                        {e.orderId ? <Link to={`/orders/${e.orderId}`} className="text-brand-600 hover:text-brand-700">{e.orderNumber || e.orderId}</Link> : (e.orderNumber || '—')}
+                        {e.orderId ? <Link to={`/orders/${e.orderId}`} className="text-brand-700 hover:text-brand-800">{e.orderNumber || e.orderId}</Link> : (e.orderNumber || '—')}
                       </TableCell>
                       <TableCell className="text-end">{formatMoney(e.expected, 'MAD', locale)}</TableCell>
                       <TableCell className="text-end">{formatMoney(e.settled, 'MAD', locale)}</TableCell>
@@ -729,7 +742,7 @@ export function Reconciliation() {
               icon={Scale}
               title={t('reconciliation.noPayouts')}
               description={t('reconciliation.noPayoutsHint')}
-              action={canCreatePayout ? <Button size="lg" onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button> : undefined}
+              action={canCreatePayout ? <Button size="lg" onClick={() => setPayoutModalOpen(true)} aria-label={t('reconciliation.createPayoutEmptyLabel')}>{t('reconciliation.createPayout')}</Button> : undefined}
             />
           ) : (
             <>
@@ -767,7 +780,7 @@ export function Reconciliation() {
       />
 
       <p className="text-sm">
-        <Link to="/finance" className="font-medium text-brand-600 hover:text-brand-700">
+        <Link to="/finance" className="font-medium text-brand-700 hover:text-brand-800">
           {t('reconciliation.openFinance')}
         </Link>
       </p>

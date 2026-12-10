@@ -25,7 +25,7 @@ export function Pagination({ meta, onPageChange, t }) {
           size="sm"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          aria-label="Previous page"
+          aria-label={t ? t('common.previous') : 'Previous page'}
         >
           <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
         </Button>
@@ -37,7 +37,7 @@ export function Pagination({ meta, onPageChange, t }) {
           size="sm"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          aria-label="Next page"
+          aria-label={t ? t('common.next') : 'Next page'}
         >
           <ChevronRight className="h-4 w-4 rtl:rotate-180" />
         </Button>

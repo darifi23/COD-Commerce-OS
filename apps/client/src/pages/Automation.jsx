@@ -279,7 +279,7 @@ function RuleForm({ initial, onSubmit, onCancel, saving, error }) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setConditions((list) => [...list, { id: `c-${Date.now()}`, field: 'totalMinor', operator: 'gte', value: '' }])}
+            onClick={() => setConditions((list) => [...list, { id: `c-${newActionId()}`, field: 'totalMinor', operator: 'gte', value: '' }])}
           >
             <Plus className="h-4 w-4" aria-hidden="true" /> {t('automation.addCondition')}
           </Button>
@@ -335,7 +335,7 @@ function RuleForm({ initial, onSubmit, onCancel, saving, error }) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setActions((list) => [...list, { id: `a-${Date.now()}`, type: 'send_whatsapp_template', templateName: '', templateLanguage: 'en', paramsText: '', title: '', note: '', dueHours: 24, tag: '' }])}
+            onClick={() => setActions((list) => [...list, { id: `a-${newActionId()}`, type: 'send_whatsapp_template', templateName: '', templateLanguage: 'en', paramsText: '', title: '', note: '', dueHours: 24, tag: '' }])}
           >
             <Plus className="h-4 w-4" aria-hidden="true" /> {t('automation.addAction')}
           </Button>
@@ -378,6 +378,18 @@ function RuleForm({ initial, onSubmit, onCancel, saving, error }) {
       </div>
     </form>
   )
+}
+
+// D7: row ids from crypto.randomUUID() (counter fallback for very old
+// browsers) — Date.now() could collide within the same millisecond.
+let actionIdCounter = 0
+function newActionId() {
+  try {
+    return crypto.randomUUID()
+  } catch {
+    actionIdCounter += 1
+    return `fallback-${Date.now()}-${actionIdCounter}`
+  }
 }
 
 export function Automation() {
@@ -651,7 +663,7 @@ export function Automation() {
                       return (
                         <TableRow key={rule.id}>
                           <TableCell>
-                            <button type="button" onClick={() => setDetailRule(rule)} className="text-start font-medium text-brand-600 hover:underline">
+                            <button type="button" onClick={() => setDetailRule(rule)} className="focus-ring rounded text-start font-medium text-brand-700 hover:underline">
                               {rule.name}
                             </button>
                             <span className="block text-xs text-slate-500">
@@ -660,7 +672,7 @@ export function Automation() {
                           </TableCell>
                           <TableCell>{t(`automation.triggers.${rule.trigger}`) || rule.trigger}</TableCell>
                           <TableCell>
-                            <label className="inline-flex items-center gap-2 text-sm">
+                            <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-sm">
                               <input
                                 type="checkbox"
                                 checked={Boolean(rule.enabled)}
@@ -694,7 +706,12 @@ export function Automation() {
                               >
                                 {t('common.edit')}
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(rule)}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeleteTarget(rule)}
+                                aria-label={t('automation.deleteRuleLabel', { name: rule.name })}
+                              >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </Button>
                             </div>
@@ -714,7 +731,7 @@ export function Automation() {
       {/* Follow-up tasks */}
       <Card>
         <div className="px-4 pt-4">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('automation.tasksTitle')}</h2>
+          <h2 className="section-title">{t('automation.tasksTitle')}</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('automation.tasksHint')}</p>
         </div>
         <div className="px-4 pt-3">

@@ -32,6 +32,7 @@ import {
   Textarea,
 } from '../components/ui'
 import { apiErrorMessage, customerDisplayName, formatDateTime, formatMoney, orderItemLabel } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
 
 // Returns (Phase 5, tasks 5.3 + 5.7) — implemented backend contract
 // (services/returns.js). A return is requested for a delivered order
@@ -271,7 +272,10 @@ function ReturnDetail({ returnId, onChanged }) {
     onChanged?.()
   }
 
-  const makeMutation = (fn, noticeKey) =>
+  // Custom hook (was `makeMutation`): one useMutation per action, called
+  // unconditionally in a fixed order — the rename only satisfies the
+  // rules-of-hooks lint rule; behaviour is unchanged.
+  const useMakeReturnMutation = (fn, noticeKey) =>
     useMutation({
       mutationFn: fn,
       onSuccess: (data) => {
@@ -284,11 +288,11 @@ function ReturnDetail({ returnId, onChanged }) {
       onError: (err) => setActionError(apiErrorMessage(err, t('errors.serverError'))),
     })
 
-  const approveMutation = makeMutation(() => returnsService.approveReturn(returnId), 'returns.approved')
-  const rejectMutation = makeMutation(() => returnsService.rejectReturn(returnId, { notes: actionNote.trim() || undefined }), 'returns.rejected')
-  const receiveMutation = makeMutation(() => returnsService.receiveReturn(returnId, { notes: actionNote.trim() || undefined }), 'returns.received')
-  const refundMutation = makeMutation(() => returnsService.refundReturn(returnId), 'returns.refunded')
-  const exchangeMutation = makeMutation(() => returnsService.exchangeReturn(returnId), 'returns.exchanged')
+  const approveMutation = useMakeReturnMutation(() => returnsService.approveReturn(returnId), 'returns.approved')
+  const rejectMutation = useMakeReturnMutation(() => returnsService.rejectReturn(returnId, { notes: actionNote.trim() || undefined }), 'returns.rejected')
+  const receiveMutation = useMakeReturnMutation(() => returnsService.receiveReturn(returnId, { notes: actionNote.trim() || undefined }), 'returns.received')
+  const refundMutation = useMakeReturnMutation(() => returnsService.refundReturn(returnId), 'returns.refunded')
+  const exchangeMutation = useMakeReturnMutation(() => returnsService.exchangeReturn(returnId), 'returns.exchanged')
 
   if (detailQuery.isPending) {
     return <div className="flex justify-center py-8"><Spinner label={t('common.loading')} /></div>
@@ -315,7 +319,7 @@ function ReturnDetail({ returnId, onChanged }) {
         <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('returns.returnShippingCost')}</dt><dd dir="ltr">{formatMoney(ret.returnShippingMinor ?? 0, 'MAD', locale)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('returns.financeApplied')}</dt><dd>{ret.financeApplied ? t('common.yes') : t('common.no')}</dd></div>
         {ret.replacementOrderId ? (
-          <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('returns.replacementOrder')}</dt><dd dir="ltr"><Link to={`/orders/${ret.replacementOrderId}`} className="font-medium text-brand-600 hover:underline">{ret.replacementOrderId}</Link></dd></div>
+          <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('returns.replacementOrder')}</dt><dd dir="ltr"><Link to={`/orders/${ret.replacementOrderId}`} className="font-medium text-brand-700 hover:underline">{ret.replacementOrderId}</Link></dd></div>
         ) : null}
       </dl>
 
@@ -402,9 +406,11 @@ export function Returns() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [statusFilter, setStatusFilter] = useState('')
-  const [reasonFilter, setReasonFilter] = useState('')
+  // UX-03: list state in the URL (refresh/back keep it).
+  const [params, setParams] = useListParams({ page: '1', status: '', reason: '' })
+  const page = Number(params.page) || 1
+  const statusFilter = params.status
+  const reasonFilter = params.reason
   const [requestOpen, setRequestOpen] = useState(false)
   const [detailId, setDetailId] = useState(null)
   const [notice, setNotice] = useState('')
@@ -485,7 +491,7 @@ export function Returns() {
         <Card>
           <div className="flex flex-wrap gap-3 px-4 pt-4">
             <FormField label={t('returns.status')} htmlFor="returns-status-filter">
-              <Select id="returns-status-filter" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}>
+              <Select id="returns-status-filter" value={statusFilter} onChange={(e) => setParams({ status: e.target.value })}>
                 <option value="">{t('common.all')}</option>
                 {RETURN_STATUSES.map((s) => (
                   <option key={s} value={s}>{statusLabel(t, s)}</option>
@@ -493,7 +499,7 @@ export function Returns() {
               </Select>
             </FormField>
             <FormField label={t('returns.reason')} htmlFor="returns-reason-filter">
-              <Select id="returns-reason-filter" value={reasonFilter} onChange={(e) => { setReasonFilter(e.target.value); setPage(1) }}>
+              <Select id="returns-reason-filter" value={reasonFilter} onChange={(e) => setParams({ reason: e.target.value })}>
                 <option value="">{t('common.all')}</option>
                 {RETURN_REASONS.map((value) => (
                   <option key={value} value={value}>{t(`returns.reasons.${value}`)}</option>
@@ -521,7 +527,7 @@ export function Returns() {
                     {returns.map((ret) => (
                       <TableRow key={ret.id}>
                         <TableCell>
-                          <button type="button" onClick={() => setDetailId(ret.id)} className="text-start font-medium text-brand-600 hover:underline" dir="ltr">
+                          <button type="button" onClick={() => setDetailId(ret.id)} className="focus-ring rounded text-start font-medium text-brand-700 hover:underline" dir="ltr">
                             {ret.orderNumber || ret.orderId}
                           </button>
                         </TableCell>
@@ -535,7 +541,7 @@ export function Returns() {
                   </TableBody>
                 </Table>
               </div>
-              <Pagination meta={returnsMeta} onPageChange={setPage} t={t} />
+              <Pagination meta={returnsMeta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
             </>
           )}
         </Card>

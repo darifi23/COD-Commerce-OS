@@ -29,6 +29,7 @@ import {
   Modal,
   Pagination,
   Select,
+  Skeleton,
   Spinner,
   Table,
   TableBody,
@@ -39,6 +40,9 @@ import {
   Textarea,
 } from '../components/ui'
 import { apiErrorMessage, formatDate, formatMoney } from '../lib/utils'
+import { addDaysToDateString, dateRangeError, dateStringInTimezone } from '../lib/dates'
+import { useListParams } from '../hooks/useListParams'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 
 // Products (Phase 2) — docs/API_DOCUMENTATION.md §6.
 // Money is integer centimes on the wire. The form works in MAD amounts
@@ -97,9 +101,13 @@ export function Products() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  // UX-03: list state in the URL (refresh/back keep it). UX-04: search is
+  // debounced before it enters the query key.
+  const [params, setParams] = useListParams({ page: '1', search: '', status: 'all' })
+  const page = Number(params.page) || 1
+  const search = params.search
+  const statusFilter = params.status
+  const debouncedSearch = useDebouncedValue(search)
   const [productModal, setProductModal] = useState(null) // null | 'new' | product
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [performanceTarget, setPerformanceTarget] = useState(null)
@@ -111,12 +119,12 @@ export function Products() {
   const canDeleteProducts = canDelete(role)
 
   const productsQuery = useQuery({
-    queryKey: ['products', currentWorkspaceId, page, search, statusFilter],
+    queryKey: ['products', currentWorkspaceId, page, debouncedSearch, statusFilter],
     queryFn: () =>
       productService.list({
         page,
         limit: 20,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         // List filter is `status` (active/draft/archived) — there is no
         // `isActive` query param on the backend.
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -285,7 +293,7 @@ export function Products() {
         <Card>
           <div className="flex items-center gap-2 px-4 pt-4">
             <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('products.lowStockTitle')}</h2>
+            <h2 className="section-title">{t('products.lowStockTitle')}</h2>
           </div>
           <p className="px-4 pt-1 text-xs text-slate-500 dark:text-slate-400">{t('products.lowStockHint')}</p>
           <ul className="divide-y divide-slate-100 px-4 py-2 dark:divide-ink-800">
@@ -306,13 +314,13 @@ export function Products() {
       <Card>
         <div className="border-b border-slate-100 px-4 py-3 dark:border-ink-800">
           <FilterBar
-            search={{ value: search, onChange: (v) => { setSearch(v); setPage(1) }, placeholder: t('products.searchPlaceholder') }}
+            search={{ value: search, onChange: (v) => setParams({ search: v }), placeholder: t('products.searchPlaceholder') }}
             filters={[
               {
                 key: 'status',
                 label: t('products.statusFilter'),
                 value: statusFilter,
-                onChange: (v) => { setStatusFilter(v); setPage(1) },
+                onChange: (v) => setParams({ status: v }),
                 options: [
                   { value: 'all', label: t('products.allStatuses') },
                   { value: 'active', label: t('products.active') },
@@ -325,7 +333,13 @@ export function Products() {
         </div>
 
         {productsQuery.isPending ? (
-          <div className="flex justify-center px-4 py-12"><Spinner label={t('common.loading')} /></div>
+          <div className="space-y-3 px-4 py-4" aria-label={t('common.loading')}>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-2/3" />
+          </div>
         ) : productsQuery.isError ? (
           <div className="px-4 py-12 text-center">
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -340,7 +354,7 @@ export function Products() {
             icon={Package}
             title={t('products.noProducts')}
             description={t('products.noProductsHint')}
-            action={canManage ? <Button onClick={openCreate}>{t('products.createProduct')}</Button> : undefined}
+            action={canManage ? <Button onClick={openCreate} aria-label={t('products.createProductEmptyLabel')}>{t('products.createProduct')}</Button> : undefined}
           />
         ) : (
           <>
@@ -415,7 +429,7 @@ export function Products() {
                 })}
               </TableBody>
             </Table>
-            <Pagination meta={meta} onPageChange={setPage} t={t} />
+            <Pagination meta={meta} onPageChange={(p) => setParams({ page: String(p) })} t={t} />
           </>
         )}
       </Card>
@@ -939,12 +953,10 @@ function StockModal({ product, variant, onClose }) {
 function PerformanceModal({ product, onClose }) {
   const { currentWorkspaceId } = useWorkspace()
   const { t, locale } = useLanguage()
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date()
-    d.setDate(d.getDate() - 30)
-    return d.toISOString().slice(0, 10)
-  })
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10))
+  // D6: defaults in the workspace timezone (Africa/Casablanca), not UTC.
+  const [startDate, setStartDate] = useState(() => addDaysToDateString(dateStringInTimezone(new Date()), -30))
+  const [endDate, setEndDate] = useState(() => dateStringInTimezone(new Date()))
+  const rangeError = dateRangeError(startDate, endDate)
 
   const perfQuery = useQuery({
     queryKey: ['product-performance', currentWorkspaceId, product.id, startDate, endDate],
@@ -975,12 +987,15 @@ function PerformanceModal({ product, onClose }) {
         <p className="text-xs text-slate-500 dark:text-slate-400">{t('products.performanceHint')}</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField label={t('orders.from')} htmlFor="perf-start">
-            <Input id="perf-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <Input id="perf-start" type="date" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} />
           </FormField>
           <FormField label={t('orders.to')} htmlFor="perf-end">
-            <Input id="perf-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <Input id="perf-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
           </FormField>
         </div>
+        {rangeError ? (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+        ) : null}
         {perfQuery.isPending ? (
           <div className="flex justify-center py-6"><Spinner label={t('common.loading')} /></div>
         ) : perfQuery.isError ? (

@@ -53,7 +53,7 @@ export function Login() {
           <Input id="password" type="password" autoComplete="current-password" placeholder={t('auth.passwordPlaceholder')} {...register('password')} aria-invalid={Boolean(errors.password)} />
         </FormField>
         <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-sm font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:text-brand-800">
             {t('auth.forgotPassword')}
           </Link>
         </div>
@@ -62,7 +62,7 @@ export function Login() {
         </Button>
         <p className="text-center text-sm text-slate-500 dark:text-slate-400">
           {t('auth.noAccount')}{' '}
-          <Link to="/register" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/register" className="font-medium text-brand-700 hover:text-brand-800">
             {t('auth.createAccount')}
           </Link>
         </p>

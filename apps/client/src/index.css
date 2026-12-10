@@ -69,6 +69,17 @@
   .page-subtitle {
     @apply mt-1 text-sm text-slate-500 dark:text-slate-400;
   }
+  /* Heading scale — UX-13: page h1 (.page-title, 2xl), section h2
+     (.section-title, lg), card h3 (CardTitle, base). */
+  .section-title {
+    @apply text-lg font-semibold text-slate-900 dark:text-slate-100;
+  }
+  /* Shared designed focus style — UX-25. Apply to raw links/buttons
+     (NavLinks, step rows, tab buttons, table links, Modal close) that
+     are not the Button/Input components (those have their own ring). */
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

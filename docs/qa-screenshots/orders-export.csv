@@ -1,0 +1,2 @@
+orderNumber,createdAt,status,paymentStatus,shippingStatus,customerName,customerPhone,city,address,items,subtotalMinor,discountMinor,shippingFeeMinor,totalMinor,codAmountMinor,totalMAD,currency,carrierId,source,tags,notes
+CMD-000001,2026-12-10T23:32:25.622Z,delivered,collected,delivered,Fatima Zahra,+212612345678,Casablanca,12 Rue Moussa Bnou Noussair,QA-QA-MAIN-MXI6Z6SAH1MG x2,49800,0,0,49800,49800,498.00,MAD,,csv,,E2E import

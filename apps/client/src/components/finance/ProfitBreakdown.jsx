@@ -39,7 +39,7 @@ export function ProfitBreakdown({ lines = [], totalMinor, totalLabel, children, 
             {formatMoney(totalMinor, 'MAD', locale)}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-300">
+        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300">
           {open ? t('finance.hideBreakdown') : t('finance.showBreakdown')}
           <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </span>

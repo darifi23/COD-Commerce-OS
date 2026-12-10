@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { aiService } from '../../services/ai'
+import { useAiAvailability } from '../../hooks/useAiAvailability'
 import { canUseAiInsights } from '../../lib/permissions'
 import {
   Badge,
@@ -36,11 +37,13 @@ export function AnalyticsAiPanel({ range }) {
   const [explainError, setExplainError] = useState('')
 
   const canView = canUseAiInsights(role)
+  // Q3: do not fire AI calls when the plan limit is 0 / AI is disabled.
+  const { available: aiAvailable, loading: aiLoading } = useAiAvailability()
 
   const summaryQuery = useQuery({
     queryKey: ['ai-summary', currentWorkspaceId, range?.startDate, range?.endDate],
     queryFn: () => aiService.operationalSummary(range || {}),
-    enabled: Boolean(currentWorkspaceId) && canView,
+    enabled: Boolean(currentWorkspaceId) && canView && aiAvailable && !aiLoading,
     retry: false,
     staleTime: 60 * 1000,
   })
@@ -73,7 +76,9 @@ export function AnalyticsAiPanel({ range }) {
         <CardContent className="space-y-5">
           <section aria-label={t('ai.summaryTitle')}>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('ai.summaryTitle')}</h3>
-            {summaryQuery.isPending ? (
+            {!aiAvailable && !aiLoading ? (
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('ai.unavailable')}</p>
+            ) : summaryQuery.isPending ? (
               <div className="mt-2"><Spinner label={t('common.loading')} /></div>
             ) : summaryQuery.isError ? (
               <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
@@ -98,7 +103,7 @@ export function AnalyticsAiPanel({ range }) {
               <Button
                 type="button"
                 variant="outline"
-                disabled={explainMutation.isPending}
+                disabled={explainMutation.isPending || !aiAvailable}
                 onClick={() => explainMutation.mutate()}
               >
                 {explainMutation.isPending ? <Spinner label={t('common.loading')} /> : t('ai.explainButton')}

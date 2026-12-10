@@ -26,6 +26,7 @@ import {
   Modal,
   Pagination,
   Select,
+  Skeleton,
   Spinner,
   Table,
   TableBody,
@@ -35,6 +36,8 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDate, formatMoney, madToMinor, minorToMad } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
+import { dateRangeError, dateStringInTimezone } from '../lib/dates'
 
 // Finance (Phase 3) — docs/API_DOCUMENTATION.md §10.
 // Tabs: Profit report | Expenses | Ledger. Every figure comes from the
@@ -88,7 +91,7 @@ function ExpenseModal({ open, onClose, expense, onSaved }) {
   const form = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
-      date: expense?.date ? String(expense.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
+      date: expense?.date ? String(expense.date).slice(0, 10) : dateStringInTimezone(new Date()),
       category: expense?.category || 'advertising',
       amountMad: expense?.amount != null ? minorToMad(expense.amount) : '',
       note: expense?.description || expense?.note || '',
@@ -327,12 +330,27 @@ export function Finance() {
   const { currentWorkspaceId, role } = useWorkspace()
   const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState('profit') // 'profit' | 'expenses' | 'ledger' | 'settings'
-  const [range, setRange] = useState(() => defaultFinanceRange())
+  // UX-03: tab, date range and list pages in the URL. Defaults come from
+  // defaultFinanceRange() (workspace timezone, D6).
+  const defaultRange = defaultFinanceRange()
+  const [params, setParams] = useListParams({
+    tab: 'profit',
+    startDate: defaultRange.startDate,
+    endDate: defaultRange.endDate,
+    expensePage: '1',
+    ledgerPage: '1',
+  })
+  const tab = ['profit', 'expenses', 'ledger', 'settings'].includes(params.tab) ? params.tab : 'profit'
+  const setTab = (next) => setParams({ tab: next })
+  const range = { startDate: params.startDate, endDate: params.endDate }
+  const setRange = (patch) => setParams(typeof patch === 'function' ? patch(range) : patch)
   const [storeId, setStoreId] = useState('all')
   const [adMode, setAdMode] = useState('default')
-  const [expensePage, setExpensePage] = useState(1)
-  const [ledgerPage, setLedgerPage] = useState(1)
+  const expensePage = Number(params.expensePage) || 1
+  const setExpensePage = (value) => setParams({ expensePage: String(value) })
+  const ledgerPage = Number(params.ledgerPage) || 1
+  const setLedgerPage = (value) => setParams({ ledgerPage: String(value) })
+  const rangeError = dateRangeError(range.startDate, range.endDate)
   const [expenseModalOpen, setExpenseModalOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState(null)
   const [deletingExpense, setDeletingExpense] = useState(null)
@@ -469,6 +487,7 @@ export function Finance() {
               id="finance-start"
               type="date"
               value={range.startDate}
+              max={range.endDate || undefined}
               onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))}
             />
           </FormField>
@@ -477,6 +496,7 @@ export function Finance() {
               id="finance-end"
               type="date"
               value={range.endDate}
+              min={range.startDate || undefined}
               onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))}
             />
           </FormField>
@@ -497,21 +517,40 @@ export function Finance() {
             </Select>
           </FormField>
         </CardContent>
+        {rangeError ? (
+          <p role="alert" className="px-4 pb-3 text-xs text-red-600 dark:text-red-400">{t(rangeError)}</p>
+        ) : null}
       </Card>
 
       {/* Tabs */}
-      <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label={t('finance.title')}>
+      <div
+        className="flex gap-2 overflow-x-auto"
+        role="tablist"
+        aria-label={t('finance.title')}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return
+          e.preventDefault()
+          const tabs = ['profit', 'expenses', 'ledger', 'settings']
+          const current = tabs.indexOf(tab)
+          const next =
+            e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+          setTab(tabs[next])
+          document.getElementById(`finance-tab-${tabs[next]}`)?.focus()
+        }}
+      >
         {['profit', 'expenses', 'ledger', 'settings'].map((key) => (
           <button
             key={key}
+            id={`finance-tab-${key}`}
             type="button"
             role="tab"
             aria-selected={tab === key}
+            aria-controls={`finance-panel-${tab}`}
             onClick={() => setTab(key)}
             className={
               tab === key
-                ? 'rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white'
-                : 'rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-ink-700 dark:bg-ink-900 dark:text-slate-300 dark:hover:bg-ink-800'
+                ? 'focus-ring rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white'
+                : 'focus-ring rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-ink-700 dark:bg-ink-900 dark:text-slate-300 dark:hover:bg-ink-800'
             }
           >
             {t(`finance.tabs.${key}`)}
@@ -525,6 +564,7 @@ export function Finance() {
         </p>
       ) : null}
 
+      <div role="tabpanel" id={`finance-panel-${tab}`} aria-labelledby={`finance-tab-${tab}`}>
       {tab === 'profit' ? (
         <div className="space-y-6">
           {profitQuery.isPending ? (
@@ -648,8 +688,8 @@ export function Finance() {
               </Card>
 
               {/* Profit by product / by carrier */}
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card>
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+                <Card className="min-w-0">
                   <CardHeader>
                     <CardTitle>{t('finance.byProduct')}</CardTitle>
                   </CardHeader>
@@ -684,7 +724,7 @@ export function Finance() {
                     )}
                   </CardContent>
                 </Card>
-                <Card>
+                <Card className="min-w-0">
                   <CardHeader>
                     <CardTitle>{t('finance.byCarrier')}</CardTitle>
                   </CardHeader>
@@ -738,7 +778,12 @@ export function Finance() {
               </div>
             ) : null}
             {expensesQuery.isPending ? (
-              <Spinner label={t('common.loading')} />
+              <div className="space-y-3 py-2" aria-label={t('common.loading')}>
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-2/3" />
+              </div>
             ) : expensesQuery.isError ? (
               <EmptyState icon={Wallet} title={t('finance.loadErrorTitle')} description={apiErrorMessage(expensesQuery.error, t('errors.serverError'))} />
             ) : expenses.length === 0 ? (
@@ -746,7 +791,7 @@ export function Finance() {
                 icon={Wallet}
                 title={t('finance.noExpenses')}
                 description={t('finance.noExpensesHint')}
-                action={canManage ? <Button size="lg" onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }}>{t('finance.addExpense')}</Button> : undefined}
+                action={canManage ? <Button size="lg" onClick={() => { setEditingExpense(null); setExpenseModalOpen(true) }} aria-label={t('finance.addExpenseEmptyLabel')}>{t('finance.addExpense')}</Button> : undefined}
               />
             ) : (
               <>
@@ -851,6 +896,7 @@ export function Finance() {
           </CardContent>
         </Card>
       ) : null}
+      </div>
 
       <ExpenseModal
         open={expenseModalOpen}
@@ -878,7 +924,7 @@ export function Finance() {
       </Modal>
 
       <p className="text-sm">
-        <Link to="/reconciliation" className="font-medium text-brand-600 hover:text-brand-700">
+        <Link to="/reconciliation" className="font-medium text-brand-700 hover:text-brand-800">
           {t('finance.openReconciliation')}
         </Link>
       </p>
@@ -912,7 +958,7 @@ function ProfitOrderRow({ row }) {
     <>
       <TableRow>
         <TableCell className="font-medium">
-          {row.orderId ? <Link to={`/orders/${row.orderId}`} className="text-brand-600 hover:text-brand-700">{row.orderNumber || row.orderId}</Link> : (row.orderNumber || '—')}
+          {row.orderId ? <Link to={`/orders/${row.orderId}`} className="text-brand-700 hover:text-brand-800">{row.orderNumber || row.orderId}</Link> : (row.orderNumber || '—')}
         </TableCell>
         <TableCell>{row.status ? t(`orderStatuses.${row.status}`) || row.status : '—'}</TableCell>
         <TableCell>

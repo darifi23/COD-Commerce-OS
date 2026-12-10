@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { BarChart3, ChevronsLeft, LayoutDashboard, Package, PlugZap, Scale, Settings, ShoppingCart, Truck, Undo2, User, Users, Wallet, Workflow, X } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { isAtLeast } from '../../lib/permissions'
 import { cn } from '../../lib/utils'
 
@@ -39,7 +40,7 @@ function NavContent({ collapsed, onNavigate }) {
           title={collapsed ? t(key) : undefined}
           className={({ isActive }) =>
             cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+              'focus-ring flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
               isActive
                 ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-ink-800 dark:hover:text-slate-100',
@@ -57,6 +58,9 @@ function NavContent({ collapsed, onNavigate }) {
 
 export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { t } = useLanguage()
+  // UX-08: the mobile drawer shares the Modal focus trap — Escape closes,
+  // Tab stays inside, focus returns to the hamburger on close.
+  const drawerRef = useFocusTrap(mobileOpen, onCloseMobile)
 
   return (
     <>
@@ -64,13 +68,13 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
           <div className="animate-fade absolute inset-0 bg-slate-950/30 backdrop-blur-[2px]" onClick={onCloseMobile} aria-hidden="true" />
-          <aside className="absolute inset-y-0 start-0 w-64 bg-white shadow-xl dark:bg-ink-900">
+          <aside ref={drawerRef} tabIndex={-1} className="absolute inset-y-0 start-0 w-64 overflow-y-auto bg-white shadow-xl dark:bg-ink-900">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-ink-700">
               <span className="text-base font-bold text-slate-900 dark:text-white">{t('app.name')}</span>
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-ink-800"
+                className="focus-ring min-h-11 min-w-11 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-ink-800"
                 aria-label={t('nav.closeMenu')}
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -92,7 +96,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         <div className={cn('flex h-14 items-center border-b border-slate-200 px-4 dark:border-ink-700', collapsed && 'justify-center px-0')}>
           {!collapsed && <span className="truncate text-base font-bold text-slate-900 dark:text-white">{t('app.name')}</span>}
           {collapsed && (
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white" aria-hidden="true">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white" aria-hidden="true">
               C
             </span>
           )}

@@ -18,7 +18,7 @@ export function AuthLayout({ title, subtitle, children }) {
             {subtitle ? <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p> : null}
             <div className="mt-6">{children}</div>
           </div>
-          <p className="mt-4 text-center text-xs text-slate-400 dark:text-slate-500">{t('app.tagline')}</p>
+          <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">{t('app.tagline')}</p>
         </div>
       </main>
     </div>

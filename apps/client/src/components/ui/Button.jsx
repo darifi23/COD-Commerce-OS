@@ -1,20 +1,26 @@
 import { cn } from '../../lib/utils'
 
+// UX-06: the primary action colour is brand-700 (#047857, ~5.0:1 white on
+// brand-700) — brand-600 (#059669, ~3.8:1) failed WCAG AA for normal text.
+// UX-20: every variant carries the brand focus ring (secondary/outline/
+// ghost used to fall back to Tailwind's default blue ring).
+// UX-14: touch targets are >= 44px on phones (min-h-11) and shrink to the
+// compact desktop sizes from `sm:` up.
 const variants = {
-  default: 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-brand-500',
+  default: 'bg-brand-700 text-white hover:bg-brand-800 focus-visible:ring-brand-500',
   secondary:
-    'bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-ink-700 dark:text-slate-100 dark:hover:bg-ink-600',
+    'bg-slate-100 text-slate-900 hover:bg-slate-200 focus-visible:ring-brand-500 dark:bg-ink-700 dark:text-slate-100 dark:hover:bg-ink-600',
   outline:
-    'border border-slate-300 bg-transparent hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800',
-  ghost: 'hover:bg-slate-100 dark:hover:bg-ink-800',
+    'border border-slate-300 bg-transparent hover:bg-slate-100 focus-visible:ring-brand-500 dark:border-ink-600 dark:hover:bg-ink-800',
+  ghost: 'hover:bg-slate-100 focus-visible:ring-brand-500 dark:hover:bg-ink-800',
   destructive: 'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500',
 }
 
 const sizes = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-9 px-4 text-sm',
+  sm: 'min-h-11 min-w-11 px-3 text-xs sm:min-h-0 sm:h-8',
+  md: 'h-11 px-4 text-sm sm:h-9',
   lg: 'h-11 px-5 text-base',
-  icon: 'h-9 w-9',
+  icon: 'h-11 w-11 sm:h-9 sm:w-9',
 }
 
 export function Button({ className, variant = 'default', size = 'md', type = 'button', disabled, ...props }) {

@@ -84,7 +84,15 @@ export function importCsvContent(sku, { externalId = 'EXT-E2E-001', qty = 2, pri
 
 export async function importOrdersViaUI(page, csvContent, fileName = 'orders-e2e.csv') {
   await page.goto('/orders');
-  await page.getByRole('button', { name: 'Import CSV' }).click();
+  // NOTE: the Orders page renders TWO "Import CSV" buttons while the list
+  // is empty (header action + empty-state action, whose accessible name
+  // "Import CSV from the empty orders list" contains "Import CSV" — the
+  // accessible name must contain the visible label per WCAG 2.5.3, so the
+  // product keeps both). A plain getByRole locator is therefore a strict-
+  // mode race: it fails when the empty state renders before the click.
+  // Clicking .first() (the header action) is the same user action; the
+  // qa-audit spec does the same for this reason.
+  await page.getByRole('button', { name: 'Import CSV' }).first().click();
   await page.locator('#import-file').setInputFiles({
     name: fileName,
     mimeType: 'text/csv',

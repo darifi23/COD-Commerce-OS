@@ -326,7 +326,7 @@ export function OrderDetail() {
         {/* Customer snapshot */}
         <Card>
           <div className="px-4 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('orderDetail.customerSnapshot')}</h2>
+            <h2 className="section-title">{t('orderDetail.customerSnapshot')}</h2>
           </div>
           <dl className="space-y-2 px-4 py-3 text-sm">
             <div className="flex justify-between gap-2">
@@ -381,7 +381,7 @@ export function OrderDetail() {
         {/* Totals */}
         <Card>
           <div className="px-4 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('orderDetail.totals')}</h2>
+            <h2 className="section-title">{t('orderDetail.totals')}</h2>
           </div>
           <dl className="space-y-2 px-4 py-3 text-sm">
             <div className="flex justify-between gap-2">
@@ -423,7 +423,7 @@ export function OrderDetail() {
       {/* Items (snapshotted prices) */}
       <Card>
         <div className="px-4 pt-4">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('orderDetail.items')}</h2>
+          <h2 className="section-title">{t('orderDetail.items')}</h2>
         </div>
         {items.length === 0 ? (
           <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">{t('common.notAvailable')}</p>
@@ -476,7 +476,7 @@ export function OrderDetail() {
       <Card>
         <div className="flex items-center gap-2 px-4 pt-4">
           <History className="h-4 w-4 text-brand-600" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('orderDetail.history')}</h2>
+          <h2 className="section-title">{t('orderDetail.history')}</h2>
         </div>
         {eventsQuery.isPending ? (
           <div className="flex justify-center px-4 py-8"><Spinner label={t('common.loading')} /></div>
@@ -515,7 +515,7 @@ export function OrderDetail() {
       {canManage ? (
         <Card>
           <div className="px-4 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('orderDetail.addNote')}</h2>
+            <h2 className="section-title">{t('orderDetail.addNote')}</h2>
           </div>
           <form onSubmit={noteForm.handleSubmit((values) => noteMutation.mutate(values.text))} className="space-y-3 px-4 py-3" noValidate>
             {noteError ? (
