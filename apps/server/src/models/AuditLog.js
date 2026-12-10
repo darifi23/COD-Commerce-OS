@@ -24,6 +24,26 @@ const AUDIT_ACTIONS = [
   'store.created',
   'store.updated',
   'store.deleted',
+  // Phase 2 actions (products, customers, orders, stock, imports).
+  'product.created',
+  'product.updated',
+  'product.deleted',
+  'product.variant.created',
+  'product.variant.updated',
+  'product.variant.deleted',
+  'stock.adjusted',
+  'customer.created',
+  'customer.updated',
+  'customer.note.added',
+  'customer.tags.added',
+  'customer.tag.removed',
+  'customer.anonymised',
+  'order.created',
+  'order.transition',
+  'order.bulk',
+  'order.exported',
+  'order.import.completed',
+  'order.import.deleted',
 ];
 
 const auditLogSchema = new Schema(

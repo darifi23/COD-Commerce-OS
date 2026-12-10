@@ -15,6 +15,10 @@ import { requireAuth } from './middleware/auth.js';
 import authRoutes from './routes/v1/auth.js';
 import workspacesRoutes, { acceptInviteHandler } from './routes/v1/workspaces.js';
 import storesRoutes from './routes/v1/stores.js';
+import productsRoutes from './routes/v1/products.js';
+import customersRoutes from './routes/v1/customers.js';
+import ordersRoutes from './routes/v1/orders.js';
+import importsRoutes from './routes/v1/imports.js';
 import auditLogsRoutes from './routes/v1/auditLogs.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import mongoose from 'mongoose';
@@ -52,6 +56,10 @@ export function createApp() {
   // Invite-accept by emailed link: POST /api/v1/invites/:token/accept
   app.post('/api/v1/invites/:token/accept', requireAuth, asyncHandler(acceptInviteHandler));
   app.use('/api/v1/stores', storesRoutes);
+  app.use('/api/v1/products', productsRoutes);
+  app.use('/api/v1/customers', customersRoutes);
+  app.use('/api/v1/orders', ordersRoutes);
+  app.use('/api/v1/imports', importsRoutes);
   app.use('/api/v1/audit-logs', auditLogsRoutes);
 
   app.use(notFoundHandler);

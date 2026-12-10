@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startTestDb, stopTestDb, clearDb, makeOwner, login, authHeaders, inviteAndJoin } from './helpers.js';
+import { seedCatalog, makeOrder, orderPayload } from './phase2-helpers.js';
 import AuditLog from '../src/models/AuditLog.js';
 
 let app;
@@ -113,5 +114,35 @@ describe('audit log', () => {
     expect(blob).not.toContain('Password123');
     expect(blob).not.toContain('passwordHash');
     expect(blob).not.toContain('tokenHash');
+  });
+
+  it('bulk actions and CSV export write audit rows (entityId is required)', async () => {
+    // Regression: bulk/export used to pass entityId: '' — Mongoose rejects
+    // an empty required string, so the operation succeeded but the audit
+    // row was silently lost. Both rows are keyed to the workspace because
+    // a bulk/export covers many orders, not one.
+    const owner = await makeOwner(app, { email: 'audit-bulk@example.ma' });
+    const ws = owner.workspace.id;
+    const { store, variants } = await seedCatalog(app, owner, ws);
+    const order = await makeOrder(app, owner, ws, {
+      storeId: store.id,
+      items: orderPayload(variants[0].id, 1),
+    });
+    const bulk = await request(app)
+      .post('/api/v1/orders/bulk')
+      .set(authHeaders(owner.cookies, ws))
+      .send({ action: 'confirm', orderIds: [order.id] });
+    expect(bulk.status).toBe(200);
+    const exported = await request(app).get('/api/v1/orders/export').set(authHeaders(owner.cookies, ws));
+    expect(exported.status).toBe(200);
+    const rows = await AuditLog.find({
+      workspaceId: ws,
+      action: { $in: ['order.bulk', 'order.exported'] },
+    }).lean();
+    expect(rows.map((r) => r.action).sort()).toEqual(['order.bulk', 'order.exported']);
+    for (const row of rows) {
+      expect(row.entityId).toBeTruthy();
+      expect(row.entityId).toBe(ws);
+    }
   });
 });

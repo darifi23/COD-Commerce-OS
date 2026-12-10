@@ -5,7 +5,7 @@
 > "Done" means: implemented + tests green + docs updated + reviewed. A page that renders
 > is not Done. Owner is a role until a person is assigned; reassign by editing the row.
 >
-> Last updated: 2026-12-09 (Phase 1 complete; Phases 2–6 not started).
+> Last updated: 2026-12-10 (Phase 2 complete, exit gate passed; Phases 3–6 not started).
 
 ## Phase 0 — Foundation docs + skeleton
 
@@ -47,18 +47,18 @@
 
 | Task | Status | Owner | Notes |
 |---|---|---|---|
-| 2.1 Schemas: Product, ProductVariant, Customer, Order, OrderItem, OrderEvent + workspace indexes | Not started | Database Architect | Depends on Phase 1 gate |
-| 2.2 Products & variants CRUD, SKU, prices, stock, low-stock alerts, performance | Not started | Full-Stack Engineer | |
-| 2.3 Controlled stock movements (reason + operation recorded) | Not started | Backend Engineer | Depends on 2.2 |
-| 2.4 Customers CRM: profiles, normalised phones, history, metrics, notes, tags | Not started | Full-Stack Engineer | |
-| 2.5 Orders: create/edit, numbers, items, prices/costs, discounts, shipping, COD, source, notes | Not started | Full-Stack Engineer | Depends on 2.1, 2.4 |
-| 2.6 Order lifecycle state machine + OrderEvent audit trail | Not started | Backend Engineer | Depends on 2.5 |
-| 2.7 Orders list: filters, search, pagination, sorting, bulk actions | Not started | Full-Stack Engineer | Depends on 2.5 |
-| 2.8 CSV import (duplicate detection + error report) and CSV export | Not started | Backend Engineer | Needs sample CSVs |
-| 2.9 Order detail + history timeline | Not started | Frontend Engineer | Depends on 2.6 |
-| 2.10 Frontend: Orders, Customers, Products pages | Not started | Frontend Engineer | Depends on 2.2–2.8 |
-| 2.11 Docs: DATABASE_SCHEMA + API docs extended (Phase 2) | Not started | Architect | |
-| Phase 2 exit gate: lifecycle + import + stock tests green, full order journey E2E | Not started | Architect | Gate |
+| 2.1 Schemas: Product, ProductVariant, Customer, Order, OrderItem, OrderEvent + workspace indexes | Done | Database Architect | Models + indexes implemented; exercised by Phase 2 test suites |
+| 2.2 Products & variants CRUD, SKU, prices, stock, low-stock alerts, performance | Done | Full-Stack Engineer | 9 products tests green; cost fields gated (Owner/Admin/Manager, or Operator/Viewer with showCostsToOperators) |
+| 2.3 Controlled stock movements (reason + operation recorded) | Done | Backend Engineer | Atomic $inc guard + StockMovement per change; smoke verified 100 + Σmovements = stockQuantity |
+| 2.4 Customers CRM: profiles, normalised phones, history, metrics, notes, tags | Done | Full-Stack Engineer | 7 customers tests green; metrics recomputed from order history. NOT built: POST /customers/merge and GET /customers/:id/export (marked as such in API docs §7) |
+| 2.5 Orders: create/edit, numbers, items, prices/costs, discounts, shipping, COD, source, notes | Done | Full-Stack Engineer | Client prices rejected 422; active-store requirement enforced (422 if none); duplicate warning via duplicateOfOrderId |
+| 2.6 Order lifecycle state machine + OrderEvent audit trail | Done | Backend Engineer | 9 lifecycle tests green; full journey verified live in smoke (new→…→delivered, paymentStatus collected, never settled). NOT enforced: max-3 confirmation-attempt limit (see DATABASE_SCHEMA App. D) |
+| 2.7 Orders list: filters, search, pagination, sorting, bulk actions | Done | Full-Stack Engineer | 14 orders tests green; phone search (0612345678 → +212…) verified live; bulk/export audit rows fixed in QA (entityId was '' — see 2.11) |
+| 2.8 CSV import (duplicate detection + error report) and CSV export | Done | Backend Engineer | 8 csv-import tests green incl. 1,000-row fixture; re-import creates 0 new orders (verified live). Import runs synchronously in-process (not a background job); errors capped at 50 rows |
+| 2.9 Order detail + history timeline | Done | Frontend Engineer | OrderDetail renders OrderEvents (fromStatus/toStatus) + transition buttons; client build + lint clean |
+| 2.10 Frontend: Orders, Customers, Products pages | Done | Frontend Engineer | Pages built; shared ./orderStatus export added and client lib now re-exports it (no more copy); Dashboard stores-list bug fixed (data is a bare array, not data.stores) |
+| 2.11 Docs: DATABASE_SCHEMA + API docs extended (Phase 2) | Done | Architect | API docs §6–8 rewritten to the implemented backend (envelopes, *Minor fields, status enums, sort allow-list, import statuses, no settlementStatus, 'phone' source rejected, active-store rule); deviations noted in DATABASE_SCHEMA App. D |
+| Phase 2 exit gate: lifecycle + import + stock tests green, full order journey E2E | Done | Architect | 124/124 server tests green (12 files, incl. new bulk/export audit regression test), confirmed on final QA run 2026-12-10; client build + lint clean; live smoke 34/34 passed. Nothing pushed — push awaits Waha's approval |
 
 ## Phase 3 — Finance (Delivered Profit Intelligence)
 

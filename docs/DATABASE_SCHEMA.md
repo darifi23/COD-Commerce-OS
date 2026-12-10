@@ -1138,3 +1138,49 @@ What Phase 1 actually built, where it differs from the Phase 0 draft above.
 - **Collections actually exercised in Phase 1:** Users, Workspaces,
   WorkspaceMembers, WorkspaceInvitations, Stores, AuditLogs. The remaining
   collections (§§5–22) are schema-only until their phases land.
+
+---
+
+## Appendix D — Phase 2 implementation notes (2026-12-10)
+
+What Phase 2 actually built, where it differs from the draft above. The
+schema stays normative; these are recorded deviations, not silent edits.
+
+- **Collections actually exercised in Phase 2:** Products,
+  ProductVariants, StockMovements, Customers, Orders (incl. OrderEvents),
+  ImportJobs — plus the Phase 1 collections. Shipments, Carriers, Returns,
+  Expenses, LedgerEntries, CarrierPayouts stay schema-only until later
+  phases.
+- **ImportJob errors are capped at 50 rows, not 500** (§8.4). The cap is
+  `ERROR_CAP = 50` in `importService.js`; the per-row report lives on the
+  ImportJob document (`errors: [{ rowNumber, field, message, raw }]`) —
+  there is no downloadable full-report CSV in S3 in Phase 2.
+- **Imports run synchronously in-process** (§8.4). `POST /orders/import`
+  returns `202` with the job, but the file is already processed by then;
+  the job status on return is `completed` or `failed`, not `queued`. A
+  background worker is a later-phase change.
+- **Import duplicate rows count twice** (§8.3/§8.4). A duplicate row
+  increments both `duplicateCount` and `errorCount` and is listed in
+  `errors`, so the adding-up invariant is
+  `createdCount + errorCount = totalRows`, with `duplicateCount` a subset
+  of `errorCount` — not `created + duplicate + error = total`.
+- **`allowDuplicate` does not override an `externalOrderId` clash** (§8.3).
+  The flag is accepted by validation, but in Phase 2 a duplicate
+  `externalOrderId` is always rejected with `409 DUPLICATE_ORDER`; only
+  the similar-order (duplicate-key) hit warns and still creates.
+- **No max-3 confirmation-attempt enforcement** (§8.1). `no_answer`
+  increments `confirmationAttempts` on every transition, but there is no
+  `settings.maxConfirmationAttempts` enforcement in Phase 2.
+- **No nightly metrics reconciliation job** (§7). Customer `metrics` are
+  recomputed after order create/transition (`recomputeMetrics`); the
+  nightly job that reports cached-vs-live mismatches does not exist yet.
+- **Bulk/export audit rows are keyed to the workspace** (§23). A bulk
+  action or a CSV export covers many orders, so there is no single
+  `entityId`; the `order.bulk` / `order.exported` rows use the workspace
+  id as `entityId` (the field is required — an empty string fails
+  validation and the row is lost; fixed in QA, 2026-12-10).
+- **ImportJob carries alias counters.** Alongside `createdCount` /
+  `duplicateCount` / `errorCount` the public shape also returns
+  `importedRows` (= `createdCount`), `duplicateRows` (= `duplicateCount`),
+  `errorRows` (= `errorCount`) and `skippedRows` (= `duplicateCount`),
+  plus `storeId` and `defaultSource`, which §8.4 does not list.

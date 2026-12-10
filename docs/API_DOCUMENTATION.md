@@ -268,31 +268,66 @@ workspace + store.
 
 ## 6. Products and variants
 
-Base: `/api/v1/products`. Money in centimes; `costPrice` is required
-before a variant can be sold (PRD §8.2).
+Base: `/api/v1/products`. Money in centimes; `costPriceMinor` is required
+before a variant can be sold (PRD §8.2). Cost fields (`costPriceMinor`,
+`productCostMinor`, `unitCostMinor`) are only returned to Owner/Admin/
+Manager, or to Operator/Viewer when the workspace enables
+`settings.showCostsToOperators` — otherwise they are omitted from the
+response, never zeroed.
+
+List endpoints return the items as a **bare array in `data`** with
+pagination `meta` (§1.4); single-resource endpoints return `{ product }`,
+`{ variant }`, etc. There is no `{ products: [...] }` wrapper anywhere.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/products` | Member | `?page&limit&sort&search&isActive&storeId` | `{ products: [...] }` | Each product embeds its variants (summary) and computed `deliveredRevenue`, `returnRate` when `?includeStats=true`. |
-| POST | `/products` | Manager+ | `{ name, description?, images?, isActive?, variants: [{ sku, attributes: { colour?, size?, ... }, price, costPrice, stockQty, lowStockThreshold? }] }` | `{ product }` | `sku` unique per workspace (`409` on clash). `price`/`costPrice` in centimes. |
-| GET | `/products/:id` | Member | `?includeStats` | `{ product }` | |
-| PATCH | `/products/:id` | Manager+ | `{ name?, description?, images?, isActive? }` | `{ product }` | Price changes go through the variant endpoints; never rewrites past orders. |
-| DELETE | `/products/:id` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference it; deactivate instead. |
-| POST | `/products/:id/variants` | Manager+ | `{ sku, attributes, price, costPrice, stockQty, lowStockThreshold? }` | `{ variant }` | |
-| PATCH | `/products/:id/variants/:variantId` | Manager+ | `{ price?, costPrice?, stockQty?, lowStockThreshold?, attributes?, isActive? }` | `{ variant }` | `stockQty` here is a *correction* that creates a StockMovement (`adjustment`) — there is no silent set. |
+| GET | `/products` | Member | `?page&limit&search&status&storeId` (`status` ∈ `active, draft, archived`) | `[...]` (bare array) + `meta` | Each product embeds its variants. No `sort` and no `includeStats` parameter; use `GET /products/:id/performance` for stats. |
+| POST | `/products` | Manager+ | `{ name, description?, category?, images?, tags?, status?, storeId?, variants: [{ sku, name?, attributes: { colour?, size?, ... }, sellingPriceMinor, costPriceMinor, stockQuantity?, lowStockThreshold?, barcode?, weightGrams?, status? }] }` | `{ product }` | `sku` unique per workspace (`409` on clash). `sellingPriceMinor`/`costPriceMinor` in centimes, both required per variant. |
+| GET | `/products/:id` | Member | — | `{ product }` | |
+| PATCH | `/products/:id` | Manager+ | `{ name?, description?, category?, images?, tags?, status?, storeId? }` | `{ product }` | Price changes go through the variant endpoints; never rewrites past orders. |
+| DELETE | `/products/:id` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference it; deactivate instead. Soft delete. |
+| POST | `/products/:id/variants` | Manager+ | `{ sku, name?, attributes, sellingPriceMinor, costPriceMinor, stockQuantity?, lowStockThreshold?, barcode?, weightGrams?, status? }` | `{ variant }` | |
+| PATCH | `/products/:id/variants/:variantId` | Manager+ | `{ sku?, name?, attributes?, sellingPriceMinor?, costPriceMinor?, stockQuantity?, stockNote?, lowStockThreshold?, barcode?, weightGrams?, status? }` | `{ variant }` | `stockQuantity` here is a *correction* that goes through `adjustStock` (`reason: "correction"`) and writes a StockMovement — there is no silent set. |
 | DELETE | `/products/:id/variants/:variantId` | Owner, Admin | — | `{ "deleted": true }` | Refused (`409`) while orders reference it. |
-| GET | `/products/:id/variants/:variantId/stock` | Member | — | `{ variantId, stockQty, reservedQty, availableQty, movements: [...] }` | Paginated movements. |
-| POST | `/products/:id/variants/:variantId/stock` | Manager+ | `{ type: "restock"\|"adjustment"\|"damage"\|"loss", qtyDelta, reason, note? }` | `{ movement, stockQty }` | Stock only moves through this endpoint (PRD §8.3). `qtyDelta` signed; `sale`/`return` types are system-only and rejected here (`422`). |
-| GET | `/products/low-stock` | Manager+ | `?page&limit` | `{ variants: [{ variantId, productName, sku, stockQty, lowStockThreshold }] }` | `stockQty ≤ lowStockThreshold`. |
-| GET | `/products/:id/performance` | Manager+ | `?startDate&endDate` | `{ deliveredOrders, deliveredRevenue, returnRate, grossProfit, netProfit }` | Delivered basis only; created-order counts shown separately. |
+| GET | `/products/:id/variants/:variantId/stock` | Member | `?page&limit` | `{ variantId, stockQuantity, movements: [...] }` + `meta` | Paginated movements. There are no `reservedQty`/`availableQty` fields — stock on hand is `stockQuantity`, and every change is a StockMovement row. |
+| POST | `/products/:id/variants/:variantId/stock` | Manager+ | `{ type: "restock"\|"adjustment"\|"damage"\|"loss", qtyDelta, reason, note? }` | `{ movement, stockQuantity }` (`201`) | Stock only moves through this endpoint (PRD §8.3). `qtyDelta` signed, non-zero. `type: "loss"` is recorded with reason `correction`. `sale`/`return` types are system-only and are not in the enum, so sending one is a `400` validation error. |
+| GET | `/products/low-stock` | Manager+ | `?page&limit` | `[...]` (bare array) + `meta` | Items: `{ variantId, productId, productName, sku, stockQuantity, lowStockThreshold }`. `stockQuantity ≤ lowStockThreshold` (per-variant override, else the workspace default, `5`). |
+| GET | `/products/:id/performance` | Manager+ | `?startDate&endDate` | `{ performance }` | Delivered basis only; created-order counts shown separately. See shape below. |
 
-**Variant resource shape:**
+**Product resource shape:**
 
 ```json
-{ "id": "var_01…", "productId": "prod_01…", "sku": "RUFFLE-BORD-S",
+{ "id": "prod_01…", "workspaceId": "ws_01…", "storeId": "sto_01…" | null,
+  "name": "Ruffle Abaya", "slug": "ruffle-abaya",
+  "description": "", "category": null, "images": [],
+  "status": "active", "tags": [],
+  "variants": [ { "id": "var_01…", "...": "see variant shape" } ],
+  "createdAt": "2026-12-09T10:00:00.000Z", "updatedAt": "2026-12-09T10:00:00.000Z" }
+```
+
+**Variant resource shape** (`status` ∈ `active, archived`; there is no
+`isActive` field — the old doc's `price` / `costPrice` / `stockQty` /
+`isActive` names do not exist):
+
+```json
+{ "id": "var_01…", "workspaceId": "ws_01…", "productId": "prod_01…",
+  "sku": "RUFFLE-BORD-S", "name": "Ruffle Abaya — Bordeaux — S",
   "attributes": { "colour": "Bordeaux", "size": "S" },
-  "price": 24900, "costPrice": 9000, "stockQty": 40,
-  "lowStockThreshold": 5, "isActive": true, "currency": "MAD" }
+  "sellingPriceMinor": 24900, "costPriceMinor": 9000, "currency": "MAD",
+  "stockQuantity": 40, "lowStockThreshold": 5, "barcode": null,
+  "weightGrams": null, "status": "active",
+  "createdAt": "2026-12-09T10:00:00.000Z", "updatedAt": "2026-12-09T10:00:00.000Z" }
+```
+
+**Performance shape** (`{ performance }`; `deliveredCostMinor` /
+`grossProfitMinor` only when the caller can view costs — there is no
+`netProfit` field):
+
+```json
+{ "productId": "prod_01…", "productName": "Ruffle Abaya",
+  "deliveredOrders": 4, "deliveredRevenueMinor": 99600,
+  "deliveredQuantity": 4, "returnedOrders": 1, "returnRate": 0.2,
+  "createdOrders": 6, "deliveredCostMinor": 36000, "grossProfitMinor": 63600 }
 ```
 
 ---
@@ -301,35 +336,45 @@ before a variant can be sold (PRD §8.2).
 
 Base: `/api/v1/customers`. Keyed by `workspaceId + normalised phone`
 (PRD §7.2). Metrics are computed from order history, never stored as
-hand-entered facts.
+hand-entered facts. Lists return a **bare array in `data`** with pagination
+`meta`; there is no `{ customers: [...] }` wrapper.
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/customers` | Member | `?page&limit&sort&search&tag&returnRateBand` (`returnRateBand` ∈ `low, medium, high`) | `{ customers: [...] }` | `search` matches name or phone. |
-| POST | `/customers` | Operator+ | `{ name, phone, city?, address?, tags?, notes? }` | `{ customer }` | Phone normalised (§1, PRD §4.4); duplicate phone → `409` with the existing customer id. |
-| GET | `/customers/:id` | Member | — | `{ customer, metrics, orders: [...] }` | `metrics`: `totalOrders, deliveredOrders, cancelledOrders, returnedOrders, returnRate, totalDeliveredRevenue, totalDeliveredRevenueSettled, firstOrderAt, lastOrderAt`. `orders` is the latest 20 (paginated via `GET /customers/:id/orders`). |
-| GET | `/customers/:id/orders` | Member | `?page&limit&status` | `{ orders: [...] }` | Full order history. |
-| PATCH | `/customers/:id` | Operator+ | `{ name?, city?, address?, tags?, notes?, whatsappOptIn? }` | `{ customer }` | `whatsappOptIn` changes are logged (consent trail). |
-| POST | `/customers/:id/notes` | Operator+ | `{ text }` | `{ note }` | Append-only notes; notes are never edited in place. |
+| GET | `/customers` | Member | `?page&limit&search&tag&returnRateBand` (`returnRateBand` ∈ `low, medium, high`) | `[...]` (bare array) + `meta` | `search` matches first/last name or phone. No `sort` parameter. |
+| POST | `/customers` | Operator+ | `{ firstName, lastName?, phone, phoneRaw?, phoneSecondary?, email?, city?, address?, notes?, tags?, whatsappConsent? }` — a single `name` is also accepted and split into first/last | `{ customer }` | Phone normalised (§1, PRD §4.4); duplicate phone → `409` with the existing customer id. `whatsappConsent` ∈ `granted, denied, unknown`. |
+| GET | `/customers/:id` | Member | — | `{ customer }` | Metrics are embedded in `customer.metrics` (see shape below). There is no separate `metrics` object and no embedded `orders` array in this response — use `GET /customers/:id/orders` for history. |
+| GET | `/customers/:id/orders` | Member | `?page&limit&status` | `[...]` (bare array) + `meta` | Full order history. |
+| PATCH | `/customers/:id` | Operator+ | `{ firstName?, lastName?, name?, phone?, phoneSecondary?, email?, city?, address?, notes?, tags?, whatsappConsent? }` | `{ customer }` | Consent is `whatsappConsent` (`granted`/`denied`/`unknown`); there is no `whatsappOptIn` field. Consent changes are logged (consent trail). |
+| POST | `/customers/:id/notes` | Operator+ | `{ text }` | `{ customer }` (`201`) | Append-only notes; notes are never edited in place. |
 | POST | `/customers/:id/tags` | Operator+ | `{ tag }` / `{ tags: [] }` | `{ customer }` | Adds tags; duplicates ignored. |
 | DELETE | `/customers/:id/tags/:tag` | Operator+ | — | `{ customer }` | |
-| POST | `/customers/merge` | Manager+ | `{ keepId, mergeId }` | `{ customer }` | Preserves both histories; merge event in AuditLogs (PRD §7.2). |
-| GET | `/customers/:id/export` | Manager+ | — | File download (JSON) | Single-customer data export. |
+| POST | `/customers/merge` | — | — | — | **Not implemented in Phase 2.** |
+| GET | `/customers/:id/export` | — | — | — | **Not implemented in Phase 2.** |
 | DELETE | `/customers/:id` | Owner, Admin | `{ reason }` | `{ "anonymised": true }` | Anonymises the customer; orders keep their financial records with an anonymised snapshot (PRD §7.2). |
 
-**Customer resource shape:**
+**Customer resource shape** (names are `firstName`/`lastName` plus a
+derived `fullName`; there is no single stored `name` field):
 
 ```json
-{ "id": "cus_01…", "name": "Fatima Zahra", "phone": "+212612345678",
-  "phoneNational": "06 12 34 56 78", "city": "Casablanca",
-  "address": "12 Rue Moussa Bnou Noussair", "tags": ["vip"],
-  "whatsappOptIn": "opted_in", "whatsappOptInAt": "2026-12-09T09:00:00.000Z",
+{ "id": "cus_01…", "workspaceId": "ws_01…",
+  "firstName": "Fatima", "lastName": "Zahra", "fullName": "Fatima Zahra",
+  "phone": "+212612345678", "phoneRaw": "0612345678",
+  "phoneSecondary": null, "email": null,
+  "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair",
+  "notes": "", "tags": ["vip"],
+  "whatsappConsent": "unknown", "consentedAt": null, "consentSource": null,
   "metrics": { "totalOrders": 5, "deliveredOrders": 4, "cancelledOrders": 0,
-    "returnedOrders": 1, "returnRate": 0.25, "totalDeliveredRevenue": 99600,
-    "totalDeliveredRevenueSettled": 74700,
+    "returnedOrders": 1, "noAnswerOrders": 0, "returnRate": 0.2,
+    "totalDeliveredRevenueMinor": 99600, "totalSpentMinor": 124500,
     "firstOrderAt": "2026-11-02T10:00:00.000Z", "lastOrderAt": "2026-12-08T18:00:00.000Z" },
-  "currency": "MAD" }
+  "metricsUpdatedAt": "2026-12-08T18:00:00.000Z", "anonymisedAt": null,
+  "createdAt": "2026-12-09T09:00:00.000Z", "updatedAt": "2026-12-09T09:00:00.000Z" }
 ```
+
+Notes: `metrics` has no `totalDeliveredRevenueSettled` field.
+`totalDeliveredRevenueMinor` is Σ `totalMinor` of delivered orders;
+`totalSpentMinor` is Σ `totalMinor` of all non-cancelled orders.
 
 ---
 
@@ -337,48 +382,73 @@ hand-entered facts.
 
 Base: `/api/v1/orders`. The operational core. All money in centimes.
 Order numbers are generated server-side, sequential per workspace.
+Lists return a **bare array in `data`** with pagination `meta`.
 
 ### 8.1 Order resource shape
 
+All money fields end in `Minor` (integer centimes). Items carry
+`quantity`, not `qty`. The duplicate link is `duplicateOfOrderId`, not
+`possibleDuplicateOf`. There is **no `settlementStatus` field** on the
+order (settlement is Phase 3 finance) and no `settlementStatus` filter.
+
 ```json
-{ "id": "ord_01…", "orderNumber": "CCO-000123", "externalOrderId": "YC-88412",
-  "storeId": "sto_01…", "workspaceId": "ws_01…",
-  "customerId": "cus_01…",
-  "customer": { "name": "Fatima Zahra", "phone": "+212612345678",
-    "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair", "notes": "" },
+{ "id": "ord_01…", "workspaceId": "ws_01…", "storeId": "sto_01…",
+  "customerId": "cus_01…", "orderNumber": "CCO-000123",
+  "externalOrderId": "YC-88412",
+  "source": "youcan",
+  "status": "confirmed", "paymentStatus": "cod_pending",
+  "shippingStatus": "not_shipped",
+  "customerSnapshot": { "firstName": "Fatima", "lastName": "Zahra",
+    "phone": "+212612345678", "phoneRaw": "0612345678",
+    "email": null, "city": "Casablanca",
+    "address": "12 Rue Moussa Bnou Noussair", "notes": "" },
+  "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair",
+  "notes": "Called, confirmed 10:30", "customerNotes": "",
   "items": [
     { "productId": "prod_01…", "variantId": "var_01…", "sku": "RUFFLE-BORD-S",
-      "name": "Ruffle Abaya", "variantLabel": "Bordeaux / S",
-      "unitPrice": 24900, "unitCost": 9000, "qty": 1, "lineTotal": 24900 }
+      "name": "Ruffle Abaya", "attributesSnapshot": { "colour": "Bordeaux", "size": "S" },
+      "quantity": 1, "unitPriceMinor": 24900, "unitCostMinor": 9000,
+      "discountMinor": 0, "lineTotalMinor": 24900, "currency": "MAD",
+      "returnedQuantity": 0 }
   ],
-  "subtotal": 24900, "discount": 0, "shippingCharge": 0,
-  "codAmount": 24900, "currency": "MAD",
-  "status": "confirmed", "paymentStatus": "unpaid",
-  "shippingStatus": "not_shipped", "settlementStatus": "not_due",
-  "source": "youcan", "tags": [], "notes": "Called, confirmed 10:30",
-  "customerNotes": "", "carrierId": null, "trackingNumber": null,
-  "confirmationAttempts": 1, "possibleDuplicateOf": null,
-  "createdBy": "u_01…", "createdAt": "2026-12-09T10:30:00.000Z",
-  "updatedAt": "2026-12-09T10:35:00.000Z" }
+  "subtotalMinor": 24900, "discountMinor": 0, "shippingFeeMinor": 0,
+  "totalMinor": 24900, "currency": "MAD", "codAmountMinor": 24900,
+  "packagingCostMinor": 0, "outboundShippingCostMinor": 0,
+  "returnShippingCostMinor": 0, "expectedCodMinor": 24900,
+  "deliveredCodMinor": 0, "settledMinor": 0,
+  "productCostMinor": 9000,
+  "duplicateKey": "…", "duplicateOfOrderId": null, "duplicateResolution": null,
+  "importId": null, "importRowNumber": null, "tags": [],
+  "carrierId": null, "confirmationAttempts": 1,
+  "confirmedAt": null, "shippedAt": null, "deliveredAt": null,
+  "cancelledAt": null, "returnedAt": null,
+  "confirmedBy": null, "deliveredBy": null,
+  "createdAt": "2026-12-09T10:30:00.000Z", "updatedAt": "2026-12-09T10:35:00.000Z" }
 ```
+
+Notes: `unitCostMinor` (per item) and `productCostMinor` (order total) are
+only returned to callers who can view costs (Owner/Admin/Manager, or
+Operator/Viewer with `settings.showCostsToOperators`). A new order has
+`paymentStatus: "cod_pending"` — not `"unpaid"`; `delivered` sets it to
+`"collected"`, and only a matched CarrierPayout (Phase 3) sets `"settled"`.
 
 ### 8.2 Endpoints
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/orders` | Member | `?page&limit&sort&search&status&paymentStatus&shippingStatus&settlementStatus&city&storeId&carrierId&source&customerId&startDate&endDate&tag` | `{ orders: [...] }` | `search` matches order number, customer name, phone. `sort` allow-list: `createdAt, codAmount, status, updatedAt`. |
-| POST | `/orders` | Operator+ | See example §8.3 | `{ order }` (`201`) | Server recomputes `codAmount`; mismatch with a client-supplied amount → `422`. Creates the Customer if needed, reserves stock, writes an OrderEvent (`created`). Accepts `Idempotency-Key`. |
-| GET | `/orders/:id` | Member | — | `{ order, events: [...] }` | `events` = latest OrderEvents (append-only). |
-| PATCH | `/orders/:id` | Operator+ | `{ customer?, address?, city?, notes?, tags?, items? }` | `{ order }` | Items/prices editable only while status ∈ `new, pending_confirmation, confirmed`; otherwise `409 INVALID_TRANSITION`. Every change writes an OrderEvent. |
-| POST | `/orders/:id/transition` | Operator+ (see notes) | See example §8.4 | `{ order, event }` | Validates the transition table (PRD §6.3); `delivered` manual transition requires Manager+; `returned` via this endpoint is rejected — use Returns (§10). |
-| POST | `/orders/bulk` | Manager+ | `{ action, orderIds: [], params? }` — `action` ∈ `confirm, cancel, assign_carrier, add_tag, export` | `{ results: [{ orderId, success, error? }], summary: { succeeded, failed } }` | Atomic per order; each success writes an OrderEvent. `assign_carrier` takes `params: { carrierId }`. |
-| GET | `/orders/:id/events` | Member | `?page&limit` | `{ events: [{ id, actor, actorName, previousStatus, newStatus, source, note, createdAt }] }` | Append-only history. |
-| POST | `/orders/:id/notes` | Operator+ | `{ text }` | `{ note, order }` | Internal note; also an OrderEvent. |
-| GET | `/orders/export` | Manager+ | Same filters as `GET /orders` + `format=csv` | CSV file download (streamed) | Honours filters; logged in AuditLogs. |
-| POST | `/orders/import` | Manager+ | Multipart `file` (CSV) + `{ storeId?, defaultSource? }` | `{ importJob }` (`202`) — job id, status `queued` | Background job; poll `GET /imports/:id` (§8.5). Template: `GET /orders/import/template`. |
-| GET | `/orders/import/template` | Manager+ | — | CSV template file | Documented columns (PRD §6.7). |
-| GET | `/orders/duplicates` | Manager+ | `?page&limit` | `{ orders: [...] }` | Orders flagged `possibleDuplicateOf` awaiting review. |
-| POST | `/orders/:id/duplicates/resolve` | Manager+ | `{ resolution: "not_duplicate" \| "duplicate_cancel", duplicateOfId? }` | `{ order }` | `duplicate_cancel` cancels this order with reason `duplicate`. |
+| GET | `/orders` | Member | `?page&limit&sort&search&status&paymentStatus&shippingStatus&city&storeId&source&customerId&startDate&endDate&tag` | `[...]` (bare array) + `meta` | `search` matches order number, customer name, phone (phone is normalised, so `0612345678` matches `+212612345678`). `sort` allow-list: `createdAt, totalMinor, status, updatedAt` — `codAmount` is not a valid sort field. There is no `settlementStatus` or `carrierId` filter. |
+| POST | `/orders` | Operator+ | See example §8.3 | `{ order, warnings }` (`201`) | Server recomputes all money from the variants; client-supplied price fields → `422`. Creates the Customer if needed, reserves stock, writes an OrderEvent (`created`). Accepts `Idempotency-Key`. **Requires an active store**: `storeId` must name an active store, or the workspace's default active store is used; with no active store at all → `422 UNPROCESSABLE`. |
+| GET | `/orders/:id` | Member | — | `{ order, events: [...] }` | `events` = latest 20 OrderEvents (append-only). |
+| PATCH | `/orders/:id` | Operator+ | `{ customer?, address?, city?, notes?, customerNotes?, tags?, items? }` | `{ order }` | Items/prices editable only while status ∈ `new, pending_confirmation, confirmed`; otherwise `409 INVALID_TRANSITION`. Every change writes an OrderEvent. |
+| POST | `/orders/:id/transition` | Operator+ (see notes) | See example §8.4 | `{ order, event }` | Validates the transition table (PRD §6.3); `delivered` manual transition requires Manager+; `returned` via this endpoint is rejected — use Returns (§10, Phase 5). |
+| POST | `/orders/bulk` | Owner, Admin, Manager | `{ action, orderIds: [], params? }` — `action` ∈ `confirm, cancel, assign_carrier, add_tag, export` | `{ results: [{ orderId, success, error? }], summary: { succeeded, failed } }` | Atomic per order; each success writes an OrderEvent. `assign_carrier` takes `params: { carrierId }`; `add_tag` takes `params: { tag }`. With `action: "export"` the response also carries `csv` (the exported file contents). |
+| GET | `/orders/:id/events` | Member | `?page&limit` | `[...]` (bare array) + `meta` | Events: `{ id, workspaceId, orderId, type, fromStatus, toStatus, actorId, actorName, source, note, metadata, createdAt }` — the fields are `fromStatus`/`toStatus`, not `previousStatus`/`newStatus`. |
+| POST | `/orders/:id/notes` | Operator+ | `{ text }` | `{ note, order }` (`201`) | Internal note; also an OrderEvent. |
+| GET | `/orders/export` | Owner, Admin, Manager | Same filters as `GET /orders` | CSV file download (streamed) | Honours filters; logged in AuditLogs (`order.exported`). |
+| POST | `/orders/import` | Owner, Admin, Manager | Multipart `file` (CSV) + `{ storeId?, defaultSource? }` (query or body) | `{ importJob }` (`202`) — job id, status `pending` | Phase 2 processes the file **synchronously in-process**, so the job is already `completed`/`failed` when the `202` returns; poll `GET /imports/:id` (§8.5) anyway. Template: `GET /orders/import/template`. |
+| GET | `/orders/import/template` | Owner, Admin, Manager | — | CSV template file | Documented columns (PRD §6.7): `external_order_id, customer_name, phone, city, address, sku, qty, unit_price, discount, shipping, source, notes`. Money in the file is MAD (major units). |
+| GET | `/orders/duplicates` | Owner, Admin, Manager | `?page&limit` | `[...]` (bare array) + `meta` | Orders with `duplicateOfOrderId` set and `duplicateResolution: "pending"` awaiting review. |
+| POST | `/orders/:id/duplicates/resolve` | Owner, Admin, Manager | `{ resolution: "not_duplicate" \| "duplicate_cancel", duplicateOfId? }` | `{ order }` | `duplicate_cancel` cancels this order with reason `duplicate`. |
 
 ### 8.3 Example — create order
 
@@ -386,36 +456,53 @@ Order numbers are generated server-side, sequential per workspace.
 // POST /api/v1/orders   (header X-Workspace-Id: ws_01…)
 // Idempotency-Key: 7f3a… (optional, recommended)
 
-// Request
-{ "storeId": "sto_01…", "source": "phone",
+// Request — `source` ∈ manual, website, youcan, shopify, whatsapp,
+// instagram, csv. "phone" is NOT a valid source (use "manual").
+// Money is discountMinor/shippingFeeMinor in centimes; items carry
+// quantity, not qty.
+{ "storeId": "sto_01…", "source": "manual",
   "customer": { "name": "Fatima Zahra", "phone": "0612345678",
     "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair" },
-  "items": [ { "variantId": "var_01…", "qty": 1 } ],
-  "discount": 0, "shippingCharge": 0, "notes": "Called, confirmed 10:30" }
+  "items": [ { "variantId": "var_01…", "quantity": 1 } ],
+  "discountMinor": 0, "shippingFeeMinor": 0, "notes": "Called, confirmed 10:30" }
 
-// 201 — note: unitPrice/unitCost are snapshotted from the variant;
-// the client sends only variantId + qty, never prices.
+// 201 — note: unitPriceMinor/unitCostMinor are snapshotted from the variant;
+// the client sends only variantId + quantity, never prices.
 { "success": true,
   "data": {
-    "id": "ord_01…", "orderNumber": "CCO-000123",
-    "customer": { "name": "Fatima Zahra", "phone": "+212612345678",
-      "city": "Casablanca", "address": "12 Rue Moussa Bnou Noussair" },
-    "items": [
-      { "variantId": "var_01…", "sku": "RUFFLE-BORD-S",
-        "name": "Ruffle Abaya", "variantLabel": "Bordeaux / S",
-        "unitPrice": 24900, "unitCost": 9000, "qty": 1, "lineTotal": 24900 }
-    ],
-    "subtotal": 24900, "discount": 0, "shippingCharge": 0,
-    "codAmount": 24900, "currency": "MAD",
-    "status": "new", "paymentStatus": "unpaid",
-    "shippingStatus": "not_shipped", "settlementStatus": "not_due",
-    "source": "phone", "createdAt": "2026-12-09T10:30:00.000Z" },
-  "meta": {}, "error": null }
+    "order": {
+      "id": "ord_01…", "orderNumber": "CCO-000123",
+      "customerSnapshot": { "firstName": "Fatima", "lastName": "Zahra",
+        "phone": "+212612345678", "city": "Casablanca",
+        "address": "12 Rue Moussa Bnou Noussair" },
+      "items": [
+        { "variantId": "var_01…", "sku": "RUFFLE-BORD-S",
+          "name": "Ruffle Abaya",
+          "unitPriceMinor": 24900, "unitCostMinor": 9000,
+          "quantity": 1, "lineTotalMinor": 24900 }
+      ],
+      "subtotalMinor": 24900, "discountMinor": 0, "shippingFeeMinor": 0,
+      "totalMinor": 24900, "codAmountMinor": 24900, "currency": "MAD",
+      "status": "new", "paymentStatus": "cod_pending",
+      "shippingStatus": "not_shipped",
+      "source": "manual", "duplicateOfOrderId": null,
+      "createdAt": "2026-12-09T10:30:00.000Z" },
+    "warnings": [] },
+  "meta": null, "error": null }
 ```
 
-Notes: `unitPrice`/`unitCost` are **never** accepted from the client —
-they are read from the variant at creation time. Sending them returns
-`422`. This prevents a caller from inventing a price or a zero cost.
+Notes: `unitPriceMinor`/`unitCostMinor` are **never** accepted from the
+client — they are read from the variant at creation time. Sending any
+price field returns `422`. This prevents a caller from inventing a price
+or a zero cost.
+
+Duplicate handling: an order whose `externalOrderId` already exists is
+rejected with `409 DUPLICATE_ORDER` (the `allowDuplicate` flag is accepted
+but does not override this in Phase 2). A similar order (same phone +
+items + total, same day) within 24 h is still created, but the response
+carries `warnings: [{ code: "POSSIBLE_DUPLICATE", orderId, orderNumber }]`
+and the order gets `duplicateOfOrderId` set with
+`duplicateResolution: "pending"` for review at `GET /orders/duplicates`.
 
 ### 8.4 Example — status transition
 
@@ -428,27 +515,36 @@ they are read from the variant at creation time. Sending them returns
   "data": {
     "order": { "id": "ord_01…", "orderNumber": "CCO-000123",
       "status": "confirmed", "updatedAt": "2026-12-09T10:35:00.000Z" },
-    "event": { "id": "evt_01…", "actor": "u_01…", "actorName": "Operator",
-      "previousStatus": "new", "newStatus": "confirmed",
+    "event": { "id": "evt_01…", "orderId": "ord_01…",
+      "type": "status_changed", "fromStatus": "new", "toStatus": "confirmed",
+      "actorId": "u_01…", "actorName": "Operator",
       "source": "manual", "note": "Customer confirmed by phone",
       "createdAt": "2026-12-09T10:35:00.000Z" } },
-  "meta": {}, "error": null }
+  "meta": null, "error": null }
 
 // Illegal transition → 409
-{ "success": false, "data": null, "meta": {},
+{ "success": false, "data": null, "meta": null,
   "error": { "code": "INVALID_TRANSITION",
     "message": "Cannot move order from 'delivered' to 'confirmed'",
-    "details": [ { "field": "to", "message": "Allowed from delivered: returned (via Returns only)" } ] } }
+    "details": [ { "field": "to", "message": "Allowed from delivered: none (terminal)" } ] } }
 ```
 
 ### 8.5 Import jobs
 
 | Method | Path | Auth / Role | Request body / query | Response `data` | Notes |
 |---|---|---|---|---|---|
-| GET | `/imports` | Manager+ | `?page&limit&kind&status` | `{ importJobs: [...] }` | |
-| GET | `/imports/:id` | Manager+ | — | `{ importJob }` | `importJob`: `{ id, kind: "orders", fileName, status: "queued\|processing\|completed\|failed", totalRows, importedRows, skippedRows, errorRows, duplicateRows, errors: [{ rowNumber, reason }] (capped at 50), createdAt, completedAt }`. Raw rows retained (cap 10,000/import). |
-| POST | `/imports/:id/reprocess` | Manager+ | — | `{ importJob }` (`202`) | Re-runs normalisation/dedupe from stored raw rows — no re-upload. |
+| GET | `/imports` | Owner, Admin, Manager | `?page&limit` | `[...]` (bare array) + `meta` | No `kind`/`status` query filters in Phase 2. |
+| GET | `/imports/:id` | Owner, Admin, Manager | — | `{ importJob }` | `importJob`: `{ id, kind: "orders", fileName, status: "pending\|processing\|completed\|failed", totalRows, createdCount, importedRows, duplicateCount, duplicateRows, errorCount, errorRows, skippedRows, errors: [{ rowNumber, field, message, raw }] (capped at 50), storeId, defaultSource, createdAt, completedAt, updatedAt }`. `importedRows` = `createdCount`, `duplicateRows` = `duplicateCount`, `errorRows` = `errorCount`, `skippedRows` = `duplicateCount` (aliases kept for the doc's older names). Raw rows retained (cap 10,000/import). |
+| POST | `/imports/:id/reprocess` | Owner, Admin, Manager | — | `{ importJob }` (`202`) | Re-runs normalisation/dedupe from stored raw rows — no re-upload. Creates nothing twice. |
 | DELETE | `/imports/:id` | Owner, Admin | — | `{ "deleted": true }` | Deletes the job record + stored raw rows, not the imported orders. |
+
+Import semantics: a row whose `external_order_id` already exists, or
+that matches the duplicate key (same phone + items + total, same day),
+creates no order — it is counted as a **duplicate row** (`duplicateCount`)
+and is also listed in `errors` and counted in `errorCount`. Counts add up
+as `createdCount + errorCount = totalRows`, with `duplicateCount` a subset
+of `errorCount`. A garbage file returns a `failed` job with a validation
+report, never a 500.
 
 ---
 

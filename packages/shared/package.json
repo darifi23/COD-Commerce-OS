@@ -10,6 +10,7 @@
     "./permissions": "./src/permissions.js",
     "./pagination": "./src/pagination.js",
     "./money": "./src/money.js",
-    "./phone": "./src/phone.js"
+    "./phone": "./src/phone.js",
+    "./orderStatus": "./src/orderStatus.js"
   }
 }

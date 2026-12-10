@@ -1,8 +1,31 @@
 import { clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { formatMinor } from '@cod-commerce-os/shared/money'
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs))
+}
+
+/** UI locale → Intl locale used for money display (MAD). */
+export function moneyLocale(locale) {
+  if (locale === 'ar') return 'ar-MA'
+  if (locale === 'fr') return 'fr-MA'
+  return 'en-MA'
+}
+
+/**
+ * Format an integer-minor-units money value via the shared `formatMinor`
+ * (packages/shared/src/money.js). Non-integer / missing values render as '—'
+ * instead of throwing — list pages must never crash on a bad value.
+ */
+export function formatMoney(minor, currency = 'MAD', locale = 'en') {
+  const n = Number(minor)
+  if (!Number.isInteger(n)) return '—'
+  try {
+    return formatMinor(n, currency, moneyLocale(locale))
+  } catch {
+    return `${(n / 100).toFixed(2)} ${currency}`
+  }
 }
 
 /** Format an integer-minor-units money value (e.g. 24900 → "249,00 MAD"). */
@@ -46,7 +69,23 @@ export function getCookie(name) {
   return match ? decodeURIComponent(match[1]) : null
 }
 
-/** Extract a human-readable message from an ApiError / envelope error. */
+/** Display name for a customer or customerSnapshot (serializer shape:
+ *  `fullName`, else `name`, else `firstName` + `lastName`). */
+export function customerDisplayName(customer) {
+  if (!customer) return '—'
+  if (customer.fullName) return customer.fullName
+  if (customer.name) return customer.name
+  return [customer.firstName, customer.lastName].filter(Boolean).join(' ') || '—'
+}
+
+/** Display label for an order line: snapshotted attributes (colour/size),
+ *  else the snapshot name. */
+export function orderItemLabel(item) {
+  if (!item) return '—'
+  const attrs = item.attributesSnapshot || item.attributes || {}
+  const label = [attrs.colour, attrs.size].filter(Boolean).join(' / ')
+  return label || item.name || item.sku || '—'
+}
 export function apiErrorMessage(error, fallback = 'Something went wrong') {
   if (!error) return fallback
   const data = error.data

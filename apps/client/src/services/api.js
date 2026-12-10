@@ -143,6 +143,31 @@ export const api = {
     if (!res.ok) throw new ApiError(envelopeMessage(data, res.status), res.status, data)
     return data
   },
+
+  /**
+   * File download (CSV export, import template, customer export).
+   * Returns { blob, filename } — the caller triggers the browser download.
+   * The server answers with the file bytes, not a JSON envelope, so this
+   * does not go through the JSON `request` path.
+   */
+  download: async (path, { signal, workspaceId } = {}) => {
+    const wsId = workspaceId !== undefined ? workspaceId : currentWorkspaceId
+    const res = await fetch(`${BASE_URL}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: wsId ? { 'x-workspace-id': wsId } : {},
+      signal,
+    })
+    if (!res.ok) {
+      const data = parseBody(await res.text())
+      throw new ApiError(envelopeMessage(data, res.status), res.status, data)
+    }
+    const blob = await res.blob()
+    const disposition = res.headers.get('content-disposition') || ''
+    const filenameMatch = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition)
+    const filename = filenameMatch ? decodeURIComponent(filenameMatch[1].replace(/"/g, '')) : null
+    return { blob, filename }
+  },
 }
 
 /** Unwrap a success envelope: returns `data` (or null). Throws ApiError otherwise. */

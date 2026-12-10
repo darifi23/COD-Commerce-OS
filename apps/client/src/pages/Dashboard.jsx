@@ -62,7 +62,9 @@ export function Dashboard() {
     staleTime: 60 * 1000,
   })
   const storesAvailable = !storesQuery.isError
-  const stores = storesQuery.data?.data?.stores ?? []
+  // GET /stores returns the list as a bare array in `data` (envelope
+  // { success, data: [...], meta }), not `{ stores: [...] }`.
+  const stores = storesQuery.data?.data ?? []
   const storeCount = storesQuery.data?.meta?.total ?? stores.length
 
   const storeSchema = z.object({

@@ -1,13 +1,14 @@
 import { NavLink } from 'react-router-dom'
-import { ChevronsLeft, LayoutDashboard, Settings, Users, X } from 'lucide-react'
+import { ChevronsLeft, LayoutDashboard, Package, Settings, ShoppingCart, User, Users, X } from 'lucide-react'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { cn } from '../../lib/utils'
 
-// Phase 1 navigation only: Dashboard, Team, Settings.
-// Orders / Products / Finance pages do not exist yet (Phases 2–3) and are
-// deliberately NOT listed — no fake links to unbuilt pages.
+// Phase 2 navigation: Dashboard, Orders, Products, Customers, Team, Settings.
 const NAV_ITEMS = [
   { to: '/dashboard', key: 'nav.dashboard', icon: LayoutDashboard },
+  { to: '/orders', key: 'nav.orders', icon: ShoppingCart },
+  { to: '/products', key: 'nav.products', icon: Package },
+  { to: '/customers', key: 'nav.customers', icon: User },
   { to: '/team', key: 'nav.team', icon: Users },
   { to: '/settings', key: 'nav.settings', icon: Settings },
 ]
