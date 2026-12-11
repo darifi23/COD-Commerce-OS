@@ -276,7 +276,7 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
         )}
 
         {actionNotice ? (
-          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             {actionNotice}
           </p>
         ) : null}

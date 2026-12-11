@@ -43,6 +43,7 @@ import {
   TableRow,
 } from '../components/ui'
 import { apiErrorMessage, formatDateTime } from '../lib/utils'
+import { useListParams } from '../hooks/useListParams'
 
 // Integrations (Phase 4, task 4.8) — docs/API_DOCUMENTATION.md §12.2.
 // Provider cards show status ONLY from GET /integrations — never a
@@ -108,7 +109,7 @@ function IntegrationStatusBadge({ status }) {
           : status === 'pending_verification'
             ? 'warning'
             : 'default'
-  return <Badge variant={variant}>{text}</Badge>
+  return <Badge variant={variant} className="shrink-0 whitespace-nowrap">{text}</Badge>
 }
 
 function ConnectModal({ provider, onClose, onConnected }) {
@@ -163,7 +164,7 @@ function ConnectModal({ provider, onClose, onConnected }) {
           </p>
         ) : null}
         {health ? (
-          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             {t('integrations.healthOk')}
           </p>
         ) : null}
@@ -471,7 +472,7 @@ function SenditConfigSection({ integration, canManage, onConnect }) {
                 <p className="text-sm text-slate-500 dark:text-slate-400">{t('integrations.sendit.adminOnlyHint')}</p>
               ) : null}
               {testModeNotice ? (
-                <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                   {testModeNotice}
                 </p>
               ) : null}
@@ -545,7 +546,7 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
   })
 
   return (
-    <Card>
+    <Card className="flex h-full flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -560,7 +561,7 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
           <IntegrationStatusBadge status={status || 'not_configured'} />
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="flex flex-1 flex-col space-y-3">
         <div className="flex flex-wrap gap-2">
           {isMock ? (
             <Badge variant="info">
@@ -601,7 +602,7 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
         </dl>
 
         {healthResult ? (
-          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             {healthResult.status === 'error' ? t('integrations.healthFailed') : t('integrations.healthOk')}
             {healthResult.detail ? ` — ${healthResult.detail}` : ''}
           </p>
@@ -612,7 +613,7 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
           </p>
         ) : null}
         {syncResult ? (
-          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             {t('integrations.syncStarted', { job: syncResult.name || syncResult.id || '' })}
           </p>
         ) : null}
@@ -622,30 +623,30 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
           </p>
         ) : null}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="mt-auto flex flex-wrap gap-2 pt-3">
           {provider.connectable && canManage && !isConnected ? (
-            <Button size="sm" onClick={onConnect}>{t('integrations.connect')}</Button>
+            <Button onClick={onConnect}>{t('integrations.connect')}</Button>
           ) : null}
           {provider.connectable && canManage && isConnected ? (
-            <Button size="sm" variant="outline" onClick={onDisconnect}>
+            <Button variant="outline" onClick={onDisconnect}>
               <Unplug className="me-1 h-4 w-4" aria-hidden="true" />
               {t('integrations.disconnect')}
             </Button>
           ) : null}
           {provider.connectable && isConnected ? (
-            <Button size="sm" variant="outline" disabled={healthCheck.isPending} onClick={() => healthCheck.mutate()}>
+            <Button variant="outline" disabled={healthCheck.isPending} onClick={() => healthCheck.mutate()}>
               <RefreshCw className="me-1 h-4 w-4" aria-hidden="true" />
               {healthCheck.isPending ? t('integrations.checkingHealth') : t('integrations.healthCheck')}
             </Button>
           ) : null}
           {provider.connectable && canManage && isConnected ? (
-            <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+            <Button variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
               <RefreshCw className="me-1 h-4 w-4" aria-hidden="true" />
               {sync.isPending ? t('integrations.syncing') : t('integrations.sync')}
             </Button>
           ) : null}
           {provider.connectable ? (
-            <Button size="sm" variant="outline" onClick={onToggleLogs} aria-expanded={logsOpen}>
+            <Button variant="outline" onClick={onToggleLogs} aria-expanded={logsOpen}>
               <ScrollText className="me-1 h-4 w-4" aria-hidden="true" />
               {logsOpen ? t('integrations.hideLogs') : t('integrations.viewLogs')}
             </Button>
@@ -732,8 +733,12 @@ function LogsPanel({ provider, onClose }) {
 
 function JobsPanel() {
   const { t, locale } = useLanguage()
-  const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('all')
+  // DIAG-05: jobs filter + pagination live in the URL (useListParams,
+  // UX-03) under jobs-prefixed keys, so refresh and back-navigation
+  // preserve them without colliding with the logs panel's local page.
+  const [params, setParams] = useListParams({ jobsPage: '1', jobsStatus: 'all' })
+  const page = Number(params.jobsPage) || 1
+  const status = params.jobsStatus
 
   const jobsQuery = useQuery({
     queryKey: ['jobs', page, status],
@@ -758,7 +763,7 @@ function JobsPanel() {
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} aria-label={t('integrations.jobStatus')}>
+            <Select value={status} onChange={(e) => setParams({ jobsStatus: e.target.value })} aria-label={t('integrations.jobStatus')}>
               <option value="all">{t('common.all')}</option>
               {['pending', 'running', 'completed', 'failed', 'dead'].map((s) => {
                 const key = `integrations.jobs.statuses.${s}`
@@ -825,7 +830,7 @@ function JobsPanel() {
                 </TableBody>
               </Table>
             </div>
-            <Pagination meta={meta} onPageChange={setPage} t={t} />
+            <Pagination meta={meta} onPageChange={(nextPage) => setParams({ jobsPage: String(nextPage) })} t={t} />
           </>
         )}
       </CardContent>
@@ -881,7 +886,7 @@ export function Integrations() {
         </div>
         <Card>
           <CardContent>
-            <EmptyState icon={PlugZap} title={t('finance.forbiddenTitle')} description={t('finance.forbiddenHint')} />
+            <EmptyState icon={PlugZap} title={t('common.forbiddenTitle')} description={t('common.forbiddenHint')} />
           </CardContent>
         </Card>
       </div>

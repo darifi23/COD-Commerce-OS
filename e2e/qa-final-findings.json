@@ -1,0 +1,1115 @@
+{
+  "overflow": [
+    {
+      "route": "/login",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/forgot-password",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "http://localhost:5173/orders/6b1ba647fa39dff9c785109e",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/customers",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/products",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/finance",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/reconciliation",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/analytics",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/automation",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/returns",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/shipping",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/integrations",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/team",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/settings",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/billing",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "404",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/finance-dark",
+      "width": 1920,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 320,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 375,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 390,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 430,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 768,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 1024,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 1280,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 1440,
+      "overflow": 0
+    },
+    {
+      "route": "/dashboard-rtl",
+      "width": 1920,
+      "overflow": 0
+    }
+  ],
+  "consoleErrors": [
+    {
+      "url": "http://localhost:5173/login",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "url": "http://localhost:5173/register",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "url": "http://localhost:5173/forgot-password",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    },
+    {
+      "url": "http://localhost:5173/register",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+    }
+  ],
+  "failedRequests": [
+    {
+      "url": "http://localhost:5173/assets/AnalyticsAiPanel-a_KkFx1J.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://localhost:5173/assets/Badge-tuIQypVs.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://localhost:5173/api/v1/orders/6b1ba647fa39dff9c785109e/events?page=1&limit=50",
+      "failure": "net::ERR_ABORTED"
+    }
+  ],
+  "titles": {
+    "404": "COD Commerce OS",
+    "/login": "COD Commerce OS",
+    "/register": "COD Commerce OS",
+    "/forgot-password": "COD Commerce OS",
+    "/dashboard": "Dashboard — COD Commerce OS",
+    "/orders": "Orders — COD Commerce OS",
+    "http://localhost:5173/orders/6b1ba647fa39dff9c785109e": "Orders — COD Commerce OS",
+    "/customers": "Customers — COD Commerce OS",
+    "/products": "Products — COD Commerce OS",
+    "/finance": "Finance — COD Commerce OS",
+    "/reconciliation": "Reconciliation — COD Commerce OS",
+    "/analytics": "Analytics — COD Commerce OS",
+    "/automation": "Automation — COD Commerce OS",
+    "/returns": "Returns — COD Commerce OS",
+    "/shipping": "Shipping — COD Commerce OS",
+    "/integrations": "Integrations — COD Commerce OS",
+    "/team": "Team — COD Commerce OS",
+    "/settings": "Settings — COD Commerce OS",
+    "/billing": "Billing — COD Commerce OS"
+  },
+  "notes": [
+    {
+      "check": "modal-products-390",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "product-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-products-1280",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "product-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-products-1920",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "product-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-customers-390",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "customer-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-customers-1280",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "customer-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-customers-1920",
+      "backdropCoversViewport": true,
+      "titleVisible": true,
+      "closeVisible": true,
+      "fieldVisible": true,
+      "focusedId": "customer-name",
+      "portalled": true
+    },
+    {
+      "check": "modal-orders-import",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "modal-team-invite",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "modal-automation-rule",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "modal-returns-request",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "modal-shipping-create",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "modal-reconciliation-payout",
+      "open": true,
+      "titleVisible": true
+    },
+    {
+      "check": "automation-refresh-url",
+      "url": "http://localhost:5173/automation?trigger=order_created",
+      "kept": true
+    },
+    {
+      "check": "integrations-refresh-url",
+      "url": "http://localhost:5173/integrations?jobsStatus=completed",
+      "kept": true
+    },
+    {
+      "check": "back-nav",
+      "url": "http://localhost:5173/automation?trigger=order_created"
+    },
+    {
+      "check": "dark-mode",
+      "darkOn": true
+    },
+    {
+      "check": "rtl-arabic",
+      "dir": "rtl",
+      "lang": "ar"
+    },
+    {
+      "check": "rtl-orders-390-overflow",
+      "overflow": 0
+    }
+  ]
+}

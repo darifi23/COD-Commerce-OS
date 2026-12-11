@@ -1,0 +1,320 @@
+{
+  "390x844": {
+    "onOpen": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 390,
+        "height": 844
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 390,
+        "height": 844
+      },
+      "panel": {
+        "top": 16,
+        "bottom": 828,
+        "height": 812
+      },
+      "body": {
+        "scrollHeight": 1124,
+        "clientHeight": 730,
+        "scrollTop": 0,
+        "canScroll": true
+      },
+      "title": {
+        "top": 37,
+        "bottom": 65,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 37,
+        "bottom": 81,
+        "visible": true
+      },
+      "firstField": {
+        "top": 143,
+        "bottom": 179,
+        "visible": true
+      },
+      "submit": {
+        "top": 1161,
+        "bottom": 1205,
+        "visible": false
+      },
+      "transformedAncestors": []
+    },
+    "atBottom": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 390,
+        "height": 844
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 390,
+        "height": 844
+      },
+      "panel": {
+        "top": 16,
+        "bottom": 828,
+        "height": 812
+      },
+      "body": {
+        "scrollHeight": 1124,
+        "clientHeight": 729,
+        "scrollTop": 394,
+        "canScroll": true
+      },
+      "title": {
+        "top": 37,
+        "bottom": 65,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 37,
+        "bottom": 81,
+        "visible": true
+      },
+      "firstField": {
+        "top": -250,
+        "bottom": -214,
+        "visible": false
+      },
+      "submit": {
+        "top": 768,
+        "bottom": 812,
+        "visible": true
+      },
+      "transformedAncestors": []
+    }
+  },
+  "1280x800": {
+    "onOpen": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 1280,
+        "height": 800
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 1280,
+        "height": 800
+      },
+      "panel": {
+        "top": 16,
+        "bottom": 784,
+        "height": 768
+      },
+      "body": {
+        "scrollHeight": 698,
+        "clientHeight": 686,
+        "scrollTop": 0,
+        "canScroll": true
+      },
+      "title": {
+        "top": 37,
+        "bottom": 65,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 37,
+        "bottom": 81,
+        "visible": true
+      },
+      "firstField": {
+        "top": 143,
+        "bottom": 179,
+        "visible": true
+      },
+      "submit": {
+        "top": 743,
+        "bottom": 779,
+        "visible": true
+      },
+      "transformedAncestors": []
+    },
+    "atBottom": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 1280,
+        "height": 800
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 1280,
+        "height": 800
+      },
+      "panel": {
+        "top": 16,
+        "bottom": 784,
+        "height": 768
+      },
+      "body": {
+        "scrollHeight": 698,
+        "clientHeight": 685,
+        "scrollTop": 12,
+        "canScroll": true
+      },
+      "title": {
+        "top": 37,
+        "bottom": 65,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 37,
+        "bottom": 81,
+        "visible": true
+      },
+      "firstField": {
+        "top": 132,
+        "bottom": 168,
+        "visible": true
+      },
+      "submit": {
+        "top": 732,
+        "bottom": 768,
+        "visible": true
+      },
+      "transformedAncestors": []
+    }
+  },
+  "1920x1080": {
+    "onOpen": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 1920,
+        "h": 1080
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "panel": {
+        "top": 150,
+        "bottom": 930,
+        "height": 780
+      },
+      "body": {
+        "scrollHeight": 698,
+        "clientHeight": 698,
+        "scrollTop": 0,
+        "canScroll": false
+      },
+      "title": {
+        "top": 171,
+        "bottom": 199,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 171,
+        "bottom": 215,
+        "visible": true
+      },
+      "firstField": {
+        "top": 277,
+        "bottom": 313,
+        "visible": true
+      },
+      "submit": {
+        "top": 877,
+        "bottom": 913,
+        "visible": true
+      },
+      "transformedAncestors": []
+    },
+    "atBottom": {
+      "open": true,
+      "portalled": true,
+      "viewport": {
+        "w": 1920,
+        "h": 1080
+      },
+      "wrapper": {
+        "top": 0,
+        "left": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "backdrop": {
+        "top": 0,
+        "left": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "panel": {
+        "top": 150,
+        "bottom": 930,
+        "height": 780
+      },
+      "body": {
+        "scrollHeight": 698,
+        "clientHeight": 698,
+        "scrollTop": 0,
+        "canScroll": false
+      },
+      "title": {
+        "top": 171,
+        "bottom": 199,
+        "visible": true
+      },
+      "closeBtn": {
+        "top": 171,
+        "bottom": 215,
+        "visible": true
+      },
+      "firstField": {
+        "top": 277,
+        "bottom": 313,
+        "visible": true
+      },
+      "submit": {
+        "top": 877,
+        "bottom": 913,
+        "visible": true
+      },
+      "transformedAncestors": []
+    }
+  }
+}

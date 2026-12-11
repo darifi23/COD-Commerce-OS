@@ -22,6 +22,7 @@ import {
   EmptyState,
   FormField,
   Input,
+  KpiCard,
   Modal,
   Select,
   Spinner,
@@ -122,12 +123,12 @@ export function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Building2 className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              <Building2 className="h-4 w-4 text-brand-700" aria-hidden="true" />
               {t('dashboard.workspaceCard')}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-lg font-semibold text-slate-900 dark:text-white">{ws.name || '—'}</p>
+            <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{ws.name || '—'}</p>
             <dl className="mt-2 space-y-1 text-sm text-slate-500 dark:text-slate-400">
               <div className="flex justify-between gap-2"><dt>{t('settings.currency')}</dt><dd className="font-medium text-slate-700 dark:text-slate-200">{ws.defaultCurrency || ws.currency || 'MAD'}</dd></div>
               <div className="flex justify-between gap-2"><dt>{t('settings.timezone')}</dt><dd className="font-medium text-slate-700 dark:text-slate-200">{ws.timezone || 'Africa/Casablanca'}</dd></div>
@@ -139,12 +140,12 @@ export function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <UserIcon className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              <UserIcon className="h-4 w-4 text-brand-700" aria-hidden="true" />
               {t('dashboard.userCard')}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="truncate text-lg font-semibold text-slate-900 dark:text-white">{user?.name || '—'}</p>
+            <p className="truncate text-lg font-semibold text-slate-900 dark:text-slate-100">{user?.name || '—'}</p>
             <p className="mt-2 truncate text-sm text-slate-500 dark:text-slate-400" dir="ltr">{user?.email || '—'}</p>
           </CardContent>
         </Card>
@@ -152,7 +153,7 @@ export function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Users className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              <Users className="h-4 w-4 text-brand-700" aria-hidden="true" />
               {t('dashboard.membersCard')}
             </CardTitle>
             <CardDescription>{t('dashboard.membersHint')}</CardDescription>
@@ -163,7 +164,7 @@ export function Dashboard() {
             ) : membersForbidden ? (
               <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.notAvailable')}</p>
             ) : (
-              <p className="text-3xl font-bold text-slate-900 dark:text-white">{memberCount ?? '—'}</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{memberCount ?? '—'}</p>
             )}
             <Link to="/team" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
               {t('nav.team')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
@@ -177,7 +178,7 @@ export function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Store className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              <Store className="h-4 w-4 text-brand-700" aria-hidden="true" />
               {t('dashboard.storesCard')}
             </CardTitle>
             <CardDescription>{t('dashboard.storesHint')}</CardDescription>
@@ -195,7 +196,7 @@ export function Dashboard() {
                 </Button>
               </>
             ) : (
-              <p className="text-3xl font-bold text-slate-900 dark:text-white">{storeCount}</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{storeCount}</p>
             )}
             {storesAvailable && storeCount === 0 && !storesQuery.isPending ? (
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('dashboard.noStoresHint')}</p>
@@ -207,56 +208,32 @@ export function Dashboard() {
       {financeKpis ? (
         <div className="space-y-4">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{t('dashboard.financeTitle')}</h2>
+            <h2 className="section-title">{t('dashboard.financeTitle')}</h2>
             <Link to="/finance" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
               {t('dashboard.viewFinance')} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
-                  {t('dashboard.realisedProfit')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.realisedProfit, 'MAD', locale)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
-                  {t('dashboard.expectedProfit')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.expectedProfit, 'MAD', locale)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
-                  {t('dashboard.outstandingCod')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.outstandingCod, 'MAD', locale)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Wallet className="h-4 w-4 text-brand-600" aria-hidden="true" />
-                  {t('dashboard.overdueCod')}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(financeKpis.overdueCod, 'MAD', locale)}</p>
-              </CardContent>
-            </Card>
+            <KpiCard
+              icon={<Wallet className="h-4 w-4 text-brand-700" aria-hidden="true" />}
+              label={t('dashboard.realisedProfit')}
+              value={formatMoney(financeKpis.realisedProfit, 'MAD', locale)}
+            />
+            <KpiCard
+              icon={<Wallet className="h-4 w-4 text-brand-700" aria-hidden="true" />}
+              label={t('dashboard.expectedProfit')}
+              value={formatMoney(financeKpis.expectedProfit, 'MAD', locale)}
+            />
+            <KpiCard
+              icon={<Wallet className="h-4 w-4 text-brand-700" aria-hidden="true" />}
+              label={t('dashboard.outstandingCod')}
+              value={formatMoney(financeKpis.outstandingCod, 'MAD', locale)}
+            />
+            <KpiCard
+              icon={<Wallet className="h-4 w-4 text-brand-700" aria-hidden="true" />}
+              label={t('dashboard.overdueCod')}
+              value={formatMoney(financeKpis.overdueCod, 'MAD', locale)}
+            />
           </div>
         </div>
       ) : null}
@@ -293,7 +270,7 @@ export function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Clock3 className="h-4 w-4 text-brand-600" aria-hidden="true" />
+              <Clock3 className="h-4 w-4 text-brand-700" aria-hidden="true" />
               {t('dashboard.comingSoonTitle')}
             </CardTitle>
           </CardHeader>

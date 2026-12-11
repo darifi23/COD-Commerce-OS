@@ -16,6 +16,10 @@ export const Input = forwardRef(function Input({ className, ...props }, ref) {
       className={cn(
         'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 sm:text-sm',
         'placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500',
+        // Invalid-input border (design system §5): an errored field shows
+        // a red border, not just the red message below it. `aria-invalid`
+        // is set by FormField, so no new prop is needed.
+        'aria-[invalid=true]:border-red-500 aria-[invalid=true]:ring-red-500 dark:aria-[invalid=true]:border-red-400',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'dark:border-ink-600 dark:bg-ink-800 dark:text-slate-100 dark:placeholder:text-slate-500',
         className,
@@ -41,6 +45,7 @@ export const Select = forwardRef(function Select({ className, children, ...props
       className={cn(
         'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 sm:text-sm',
         'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500',
+        'aria-[invalid=true]:border-red-500 aria-[invalid=true]:ring-red-500 dark:aria-[invalid=true]:border-red-400',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'dark:border-ink-600 dark:bg-ink-800 dark:text-slate-100',
         className,
@@ -59,6 +64,7 @@ export const Textarea = forwardRef(function Textarea({ className, ...props }, re
       className={cn(
         'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 sm:text-sm',
         'placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500',
+        'aria-[invalid=true]:border-red-500 aria-[invalid=true]:ring-red-500 dark:aria-[invalid=true]:border-red-400',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'dark:border-ink-600 dark:bg-ink-800 dark:text-slate-100 dark:placeholder:text-slate-500',
         className,

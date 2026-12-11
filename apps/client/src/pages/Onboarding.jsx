@@ -107,7 +107,7 @@ export function Onboarding() {
       {step === 1 ? (
         <form onSubmit={workspaceForm.handleSubmit(createWorkspace)} className="space-y-4" noValidate>
           <FormField label={t('onboarding.workspaceName')} htmlFor="ws-name" error={workspaceForm.formState.errors.name?.message} required>
-            <Input id="ws-name" autoComplete="organization" placeholder="BaloBali" {...workspaceForm.register('name')} />
+            <Input id="ws-name" autoComplete="organization" placeholder={t('auth.workspaceNamePlaceholder')} {...workspaceForm.register('name')} />
           </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <FormField label={t('onboarding.currency')} htmlFor="ws-currency">

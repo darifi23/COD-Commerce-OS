@@ -21,6 +21,7 @@ import {
   EmptyState,
   FormField,
   Input,
+  KpiCard,
   Modal,
   Pagination,
   Select,
@@ -529,7 +530,7 @@ export function Reconciliation() {
         </div>
         <Card>
           <CardContent>
-            <EmptyState icon={Scale} title={t('finance.forbiddenTitle')} description={t('finance.forbiddenHint')} />
+            <EmptyState icon={Scale} title={t('common.forbiddenTitle')} description={t('common.forbiddenHint')} />
           </CardContent>
         </Card>
       </div>
@@ -593,14 +594,7 @@ export function Reconciliation() {
               { label: t('reconciliation.outstandingCod'), value: recon.outstandingMinor },
               { label: t('reconciliation.overdueCod'), value: recon.overdueMinor },
             ].map((card) => (
-              <Card key={card.label}>
-                <CardHeader>
-                  <CardTitle className="text-sm">{card.label}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white">{formatMoney(card.value, 'MAD', locale)}</p>
-                </CardContent>
-              </Card>
+              <KpiCard key={card.label} label={card.label} value={formatMoney(card.value, 'MAD', locale)} />
             ))}
           </div>
 
@@ -626,7 +620,7 @@ export function Reconciliation() {
                     <TableBody>
                       {byCarrier.map((c) => (
                         <TableRow key={c.carrierId || c.carrierName}>
-                          <TableCell className="font-medium">{c.carrierName || c.carrierId || '—'}</TableCell>
+                          <TableCell className="font-medium">{c.carrierName || c.carrierId || t('reconciliation.noCarrier')}</TableCell>
                           <TableCell className="text-end">{formatMoney(c.expectedCodMinor, 'MAD', locale)}</TableCell>
                           <TableCell className="text-end">{formatMoney(c.settledMinor, 'MAD', locale)}</TableCell>
                           <TableCell className="text-end">{formatMoney(c.outstandingMinor, 'MAD', locale)}</TableCell>
@@ -730,7 +724,7 @@ export function Reconciliation() {
         <CardContent className="space-y-4">
           {canCreatePayout ? (
             <div className="flex justify-end">
-              <Button size="lg" onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button>
+              <Button onClick={() => setPayoutModalOpen(true)}>{t('reconciliation.createPayout')}</Button>
             </div>
           ) : null}
           {payoutsQuery.isPending ? (
@@ -742,7 +736,7 @@ export function Reconciliation() {
               icon={Scale}
               title={t('reconciliation.noPayouts')}
               description={t('reconciliation.noPayoutsHint')}
-              action={canCreatePayout ? <Button size="lg" onClick={() => setPayoutModalOpen(true)} aria-label={t('reconciliation.createPayoutEmptyLabel')}>{t('reconciliation.createPayout')}</Button> : undefined}
+              action={canCreatePayout ? <Button onClick={() => setPayoutModalOpen(true)} aria-label={t('reconciliation.createPayoutEmptyLabel')}>{t('reconciliation.createPayout')}</Button> : undefined}
             />
           ) : (
             <>

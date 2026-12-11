@@ -4,7 +4,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useLanguage } from '../i18n/LanguageContext'
 import { billingService, pilotFeedbackService } from '../services/billing'
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, FormField, Input, Select, Spinner, Textarea } from '../components/ui'
-import { apiErrorMessage } from '../lib/utils'
+import { apiErrorMessage, dateLocale, formatDate, formatMoney } from '../lib/utils'
 
 // Billing page (Phase 6 §6.6) + pilot feedback form (§6.7).
 // Everything shown comes from the real backend: current plan, usage vs
@@ -22,20 +22,29 @@ const USAGE_ROWS = [
   { key: 'whatsappMessages', limitKey: 'maxWhatsappMessagesPerMonth', usedKey: 'whatsappMessages' },
 ]
 
-function UsageBar({ label, used, limit }) {
-  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : used > 0 ? 100 : 0
-  const atLimit = limit === 0 || used >= limit
+// DIAG-07: a limit of 0 means the feature is not included on this plan,
+// not that usage is over the limit. Zero-limit bars render as an empty
+// grey track with neutral "Not included" text — never a full red bar.
+// Red applies only when used >= limit > 0.
+function UsageBar({ label, used, limit, notIncludedLabel }) {
+  const notIncluded = limit === 0
+  const pct = notIncluded ? 0 : Math.min(100, Math.round((used / limit) * 100))
+  const atLimit = !notIncluded && used >= limit
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between text-sm">
         <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
-        <span className={atLimit ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}>
-          {used} / {limit}
-        </span>
+        {notIncluded ? (
+          <span className="text-slate-500 dark:text-slate-400">{notIncludedLabel}</span>
+        ) : (
+          <span className={atLimit ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}>
+            {used} / {limit}
+          </span>
+        )}
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
         <div
-          className={atLimit ? 'h-full rounded-full bg-red-500' : 'h-full rounded-full bg-brand-500'}
+          className={notIncluded ? 'h-full rounded-full bg-slate-300 dark:bg-ink-700' : atLimit ? 'h-full rounded-full bg-red-500' : 'h-full rounded-full bg-brand-500'}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -44,7 +53,7 @@ function UsageBar({ label, used, limit }) {
 }
 
 export function Billing() {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const { currentWorkspaceId, role } = useWorkspace()
   const queryClient = useQueryClient()
   const isOwner = role === 'owner'
@@ -117,7 +126,7 @@ export function Billing() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <div>
         <h1 className="page-title">{t('billing.title')}</h1>
         <p className="page-subtitle">{t('billing.subtitle')}</p>
@@ -139,9 +148,9 @@ export function Billing() {
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {t('billing.period')}:{' '}
-            {sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString() : '—'}
+            {sub.currentPeriodStart ? formatDate(sub.currentPeriodStart, { locale: dateLocale(locale) }) : '—'}
             {' → '}
-            {sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString() : '—'}
+            {sub.currentPeriodEnd ? formatDate(sub.currentPeriodEnd, { locale: dateLocale(locale) }) : '—'}
           </p>
           <p className="text-sm font-medium text-amber-700 dark:text-amber-400">{t('billing.noPaymentNote')}</p>
 
@@ -152,6 +161,7 @@ export function Billing() {
                 label={t(`billing.usage.${key}`)}
                 used={usage[usedKey] ?? 0}
                 limit={sub.limits?.[limitKey] ?? 0}
+                notIncludedLabel={t('billing.usage.notIncluded')}
               />
             ))}
           </div>
@@ -172,16 +182,17 @@ export function Billing() {
             {plans.map((plan) => {
               const isCurrent = plan.id === currentPlanId
               return (
-                <div
+                <Card
                   key={plan.id}
-                  className={`rounded-xl border p-4 ${isCurrent ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 dark:border-ink-700'}`}
+                  className={isCurrent ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : undefined}
                 >
+                  <CardContent className="flex h-full flex-col p-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-semibold text-slate-900 dark:text-slate-100">{plan.name}</h3>
                     {isCurrent ? <Badge>{t('billing.current')}</Badge> : null}
                   </div>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    {plan.priceMinor == null ? t('billing.priceNotSet') : `${(plan.priceMinor / 100).toFixed(2)} MAD`}
+                    {plan.priceMinor == null ? t('billing.priceNotSet') : formatMoney(plan.priceMinor, 'MAD', locale)}
                   </p>
                   <ul className="mt-3 space-y-1 text-sm text-slate-600 dark:text-slate-300">
                     <li>{plan.limits.maxOrdersPerMonth} {t('billing.usage.orders')} / {t('billing.perMonth')}</li>
@@ -200,7 +211,8 @@ export function Billing() {
                       {changePlanMutation.isPending ? t('common.updating') : t('billing.switchTo', { plan: plan.name })}
                     </Button>
                   ) : null}
-                </div>
+                  </CardContent>
+                </Card>
               )
             })}
           </div>
@@ -227,7 +239,7 @@ export function Billing() {
         </CardHeader>
         <CardContent className="space-y-4">
           {feedbackDone ? (
-            <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{t('billing.feedbackSent')}</p>
+            <p role="status" className="text-sm font-medium text-brand-700 dark:text-brand-300">{t('billing.feedbackSent')}</p>
           ) : null}
           {feedbackMutation.isError ? (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(feedbackMutation.error)}</p>

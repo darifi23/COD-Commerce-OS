@@ -5,7 +5,9 @@ import { cn } from '../../lib/utils'
 // UX-20: every variant carries the brand focus ring (secondary/outline/
 // ghost used to fall back to Tailwind's default blue ring).
 // UX-14: touch targets are >= 44px on phones (min-h-11) and shrink to the
-// compact desktop sizes from `sm:` up.
+// compact desktop sizes from `sm:` up. DIAG-26: page-level primaries use
+// `md` (36px desktop); `sm` only for in-table row actions; `lg` is not a
+// page-level primary size.
 const variants = {
   default: 'bg-brand-700 text-white hover:bg-brand-800 focus-visible:ring-brand-500',
   secondary:
@@ -14,6 +16,11 @@ const variants = {
     'border border-slate-300 bg-transparent hover:bg-slate-100 focus-visible:ring-brand-500 dark:border-ink-600 dark:hover:bg-ink-800',
   ghost: 'hover:bg-slate-100 focus-visible:ring-brand-500 dark:hover:bg-ink-800',
   destructive: 'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500',
+  // danger-ghost (design system §4): replaces the `text-red-600` class
+  // overrides on delete buttons — no other text-button style is added
+  // (in particular, no `tertiary` variant: `ghost` already covers it).
+  'danger-ghost':
+    'text-red-600 hover:bg-red-50 focus-visible:ring-red-500 dark:text-red-400 dark:hover:bg-red-500/10',
 }
 
 const sizes = {

@@ -2,12 +2,13 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { workspaceService } from '../services/workspaces'
+import { billingService } from '../services/billing'
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, FormField, Input, Select, Spinner } from '../components/ui'
 import { apiErrorMessage } from '../lib/utils'
 
@@ -28,6 +29,22 @@ export function Settings() {
   const queryClient = useQueryClient()
 
   const ws = workspaceDetail || currentWorkspace || {}
+
+  // DIAG-43: the workspace record carries no `plan` field, so the Plan
+  // row always showed "—". Read the plan from the billing subscription
+  // (as Billing does) and resolve its display name from the plan list.
+  const subscriptionQuery = useQuery({
+    queryKey: ['billing-subscription', currentWorkspaceId],
+    queryFn: billingService.getSubscription,
+    enabled: !!currentWorkspaceId,
+  })
+  const plansQuery = useQuery({
+    queryKey: ['billing-plans', currentWorkspaceId],
+    queryFn: billingService.getPlans,
+    enabled: !!currentWorkspaceId,
+  })
+  const planId = subscriptionQuery.data?.subscription?.plan
+  const planName = plansQuery.data?.plans?.find((plan) => plan.id === planId)?.name || planId || '—'
 
   const schema = z.object({
     name: z.string().min(2, t('validation.workspaceNameMin')),
@@ -148,7 +165,7 @@ export function Settings() {
                 </FormField>
               </div>
               <dl className="space-y-1 border-t border-slate-100 pt-4 text-sm dark:border-ink-800">
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('settings.plan')}</dt><dd className="font-medium">{ws.plan || '—'}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('settings.plan')}</dt><dd className="font-medium">{planName}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('settings.yourRole')}</dt><dd className="font-medium capitalize">{role ? t(`roles.${role}`) : '—'}</dd></div>
               </dl>
               {canManageSettings ? (

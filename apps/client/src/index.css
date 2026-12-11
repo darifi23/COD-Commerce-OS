@@ -50,8 +50,17 @@
 }
 
 @layer components {
+  /* DIAG-01: NO fill mode here. The old `both` fill retained the rise
+     keyframe's final `transform: translateY(0)` forever, which made this
+     div a containing block for `position: fixed` descendants — every Modal
+     rendered inside it was positioned to the page box instead of the
+     viewport (title/X above the viewport on short pages). Without a fill
+     the transform is gone once the 0.25s animation ends, and the Modal is
+     additionally portalled to document.body, so the defect is impossible
+     even if a second transformed ancestor appears. Entrance feel kept:
+     the rise animation itself is unchanged. */
   .page-enter {
-    animation: rise 0.25s ease-out both;
+    animation: rise 0.25s ease-out;
   }
   .animate-rise {
     animation: rise 0.35s ease-out both;
