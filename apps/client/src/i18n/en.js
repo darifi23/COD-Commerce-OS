@@ -529,6 +529,8 @@ export default {
     sortUpdated: 'Recently updated',
     noOrders: 'No orders yet',
     noOrdersHint: 'Orders imported from CSV will appear here.',
+    noMatchingOrders: 'No orders match these filters',
+    noMatchingOrdersHint: 'Try adjusting or clearing the filters.',
     allStores: 'All stores',
     allSources: 'All sources',
     allStatuses: 'All statuses',

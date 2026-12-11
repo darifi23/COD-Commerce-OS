@@ -145,6 +145,12 @@ export function Orders() {
     };
   }, [filters, debouncedSearch]);
 
+  // A filtered-empty list is not the same as a truly empty workspace:
+  // the empty state must not say "No orders yet" when filters are active.
+  const hasActiveFilters = Object.entries(activeFilters).some(
+    ([key, value]) => key !== 'sort' && value !== undefined,
+  );
+
   const ordersQuery = useQuery({
     queryKey: ['orders', currentWorkspaceId, page, activeFilters],
     queryFn: () => orderService.list({ page, limit: 20, ...activeFilters }),
@@ -394,7 +400,6 @@ export function Orders() {
                 </Button>
               </FilterBar>
               {rangeError ? <Notice tone="error">{t(rangeError)}</Notice> : null}
-              ) : null}
             </div>
 
             {/* Bulk bar */}
@@ -466,10 +471,10 @@ export function Orders() {
             ) : orders.length === 0 ? (
               <EmptyState
                 icon={ShoppingCart}
-                title={t('orders.noOrders')}
-                description={t('orders.noOrdersHint')}
+                title={t(hasActiveFilters ? 'orders.noMatchingOrders' : 'orders.noOrders')}
+                description={t(hasActiveFilters ? 'orders.noMatchingOrdersHint' : 'orders.noOrdersHint')}
                 action={
-                  canImport ? (
+                  !hasActiveFilters && canImport ? (
                     <Button onClick={() => setImportOpen(true)} aria-label={t('orders.importCsvEmptyLabel')}>
                       {t('orders.importCsv')}
                     </Button>

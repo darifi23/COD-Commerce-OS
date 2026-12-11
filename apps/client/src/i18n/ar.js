@@ -528,6 +528,8 @@ export default {
     sortUpdated: 'المعدَّلة مؤخرًا',
     noOrders: 'لا توجد طلبات بعد',
     noOrdersHint: 'ستظهر هنا الطلبات المستوردة من CSV.',
+    noMatchingOrders: 'لا توجد طلبات تطابق هذه الفلاتر',
+    noMatchingOrdersHint: 'جرّب تعديل الفلاتر أو مسحها.',
     allStores: 'كل المتاجر',
     allSources: 'كل المصادر',
     allStatuses: 'كل الحالات',

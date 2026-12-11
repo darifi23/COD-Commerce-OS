@@ -528,6 +528,8 @@ export default {
     sortUpdated: 'Modifiées récemment',
     noOrders: 'Aucune commande',
     noOrdersHint: 'Les commandes importées apparaîtront ici.',
+    noMatchingOrders: 'Aucune commande ne correspond à ces filtres',
+    noMatchingOrdersHint: 'Essayez d’ajuster ou d’effacer les filtres.',
     allStores: 'Toutes les boutiques',
     allSources: 'Toutes les sources',
     allStatuses: 'Tous les statuts',
