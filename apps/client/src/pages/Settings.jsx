@@ -11,6 +11,7 @@ import { workspaceService } from '../services/workspaces'
 import { billingService } from '../services/billing'
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, FormField, Input, Select, Spinner } from '../components/ui'
 import { apiErrorMessage } from '../lib/utils'
+import { persistLocaleToWorkspace } from '../services/locale'
 
 const CURRENCIES = ['MAD', 'EUR', 'USD']
 const TIMEZONES = ['Africa/Casablanca', 'Europe/Paris', 'UTC']
@@ -24,7 +25,7 @@ const TIMEZONES = ['Africa/Casablanca', 'Europe/Paris', 'UTC']
 // it starts a data-deletion workflow that is out of this phase.
 export function Settings() {
   const { currentWorkspace, currentWorkspaceId, workspaceDetail, workspaceLoading, role, canManageSettings } = useWorkspace()
-  const { t } = useLanguage()
+  const { t, locale, setLocale } = useLanguage()
   const { theme, setTheme } = useTheme()
   const queryClient = useQueryClient()
 
@@ -57,6 +58,7 @@ export function Settings() {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting, isDirty },
   } = useForm({
     resolver: zodResolver(schema),
@@ -67,7 +69,9 @@ export function Settings() {
       // slim auth-list shape and are always undefined here.
       currency: ws.defaultCurrency || ws.currency || 'MAD',
       timezone: ws.timezone || 'Africa/Casablanca',
-      language: ws.locale || ws.language || 'en',
+      // The language select reflects the CURRENT UI language (the single
+      // source of truth), not the possibly-stale workspace record.
+      language: locale,
     },
   })
 
@@ -78,11 +82,17 @@ export function Settings() {
         name: ws.name || '',
         currency: ws.defaultCurrency || ws.currency || 'MAD',
         timezone: ws.timezone || 'Africa/Casablanca',
-        language: ws.locale || ws.language || 'en',
+        language: locale,
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.id, ws.name, ws.defaultCurrency, ws.currency, ws.timezone, ws.locale, ws.language])
+
+  // Keep the select in sync when the language is changed elsewhere
+  // (header globe) while Settings is open.
+  useEffect(() => {
+    setValue('language', locale)
+  }, [locale, setValue])
 
   const updateMutation = useMutation({
     // PATCH /workspaces/:id accepts name/timezone/locale only (the backend
@@ -95,7 +105,9 @@ export function Settings() {
         timezone: values.timezone,
         locale: values.language,
       }),
-    onSuccess: () => {
+    onSuccess: (_data, values) => {
+      // Saving also applies the language to the whole UI immediately.
+      if (values?.language) setLocale(values.language)
       queryClient.invalidateQueries({ queryKey: ['workspace', currentWorkspaceId] })
       reset(undefined, { keepValues: true })
     },
@@ -113,6 +125,18 @@ export function Settings() {
   }, [isDirty])
 
   const onSubmit = (values) => updateMutation.mutate(values)
+
+  // Changing the language applies to the whole platform immediately and
+  // persists to the account (best-effort workspace PATCH; non-Owners get
+  // the instant UI switch even though the PATCH is Owner-only). Saving
+  // the form sends the same locale again with the other settings.
+  const languageField = register('language')
+  const handleLanguageChange = (event) => {
+    languageField.onChange(event)
+    const next = event.target.value
+    setLocale(next)
+    if (currentWorkspaceId) persistLocaleToWorkspace(currentWorkspaceId, next)
+  }
   const errorMessage = updateMutation.isError ? apiErrorMessage(updateMutation.error, t('errors.serverError')) : ''
 
   return (
@@ -157,7 +181,7 @@ export function Settings() {
                   </Select>
                 </FormField>
                 <FormField label={t('settings.language')} htmlFor="settings-language">
-                  <Select id="settings-language" disabled={!canManageSettings} {...register('language')}>
+                  <Select id="settings-language" {...languageField} onChange={handleLanguageChange}>
                     <option value="en">English</option>
                     <option value="fr">Français</option>
                     <option value="ar">العربية</option>

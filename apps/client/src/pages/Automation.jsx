@@ -33,7 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui';
-import { apiErrorMessage, formatDateTime, dateLocale as uiDateLocale } from '../lib/utils';
+import { apiErrorMessage, formatDateTime, dateLocale as uiDateLocale, localizedServerText } from '../lib/utils';
 import { useListParams } from '../hooks/useListParams';
 
 // Automation (Phase 5, tasks 5.1 + 5.2 + 5.7) — implemented backend
@@ -91,7 +91,7 @@ function RunStatusBadge({ status }) {
         : status === 'running'
           ? 'warning'
           : 'default';
-  return <Badge variant={variant}>{label === key ? status || '—' : label}</Badge>;
+  return <Badge variant={variant}>{label}</Badge>;
 }
 
 function ActionParamsEditor({ action, onChange }) {
@@ -529,7 +529,7 @@ function newActionId() {
 
 export function Automation() {
   const { currentWorkspaceId, role } = useWorkspace();
-  const { t, locale } = useLanguage();
+  const { t, tn, locale } = useLanguage();
   const queryClient = useQueryClient();
   // DIAG-05: rule filters + pagination + task status live in the URL
   // (useListParams, UX-03), so refresh and back-navigation preserve them.
@@ -737,7 +737,7 @@ export function Automation() {
             failed: seedResult.failed.length,
           })}
           {seedResult.failed.length > 0
-            ? ` ${seedResult.failed.map((f) => `${f.name}: ${f.error}`).join(' ')}`
+            ? ` ${seedResult.failed.map((f) => `${f.name}: ${localizedServerText(f.error)}`).join(' ')}`
             : ''}
         </p>
       ) : null}
@@ -853,7 +853,7 @@ export function Automation() {
                                 .join(', ') || '—'}
                             </span>
                           </TableCell>
-                          <TableCell>{t(`automation.triggers.${rule.trigger}`) || rule.trigger}</TableCell>
+                          <TableCell>{t(`automation.triggers.${rule.trigger}`)}</TableCell>
                           <TableCell>
                             <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-sm">
                               <input
@@ -876,7 +876,7 @@ export function Automation() {
                             {stats.count}
                             {stats.failures > 0 ? (
                               <Badge variant="danger" className="ms-2">
-                                {t('automation.failedRuns', { count: stats.failures })}
+                                {tn('automation.failedRuns', stats.failures)}
                               </Badge>
                             ) : null}
                           </TableCell>
@@ -1019,7 +1019,7 @@ export function Automation() {
                               : 'warning'
                         }
                       >
-                        {t(`automation.taskStatuses.${task.status}`) || task.status}
+                        {t(`automation.taskStatuses.${task.status}`)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -1101,7 +1101,7 @@ export function Automation() {
                         </span>
                         {Number.isInteger(run.attempts) ? (
                           <span className="text-xs text-slate-500">
-                            {t('automation.attempts', { count: run.attempts })}
+                            {tn('automation.attempts', run.attempts)}
                           </span>
                         ) : null}
                         {run.orderId ? (
@@ -1113,15 +1113,15 @@ export function Automation() {
                       {runError(run) ? (
                         <p className="mt-1 flex items-start gap-1.5 text-sm text-red-700 dark:text-red-300">
                           <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                          {runError(run)}
+                          {localizedServerText(runError(run))}
                         </p>
                       ) : null}
                       {runActions(run).length > 0 ? (
                         <ul className="mt-1 space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                           {runActions(run).map((a, i) => (
                             <li key={`${run.id}-action-${i}`}>
-                              {t(`automation.actionTypes.${a.type}`) || a.type} — {a.status}
-                              {a.error ? `: ${a.error}` : ''}
+                              {t(`automation.actionTypes.${a.type}`)} — {t(`enumLabels.automationActionStatuses.${a.status}`)}
+                              {a.error ? `: ${localizedServerText(a.error)}` : ''}
                             </li>
                           ))}
                         </ul>

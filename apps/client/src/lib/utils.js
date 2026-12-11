@@ -1,6 +1,35 @@
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { formatMinor } from '@cod-commerce-os/shared/money';
+import enDict from '../i18n/en.js';
+import frDict from '../i18n/fr.js';
+import arDict from '../i18n/ar.js';
+
+const DICTIONARIES = { en: enDict, fr: frDict, ar: arDict };
+
+/** Current UI locale from the LanguageContext localStorage cache. */
+export function currentUiLocale() {
+  try {
+    const stored = localStorage.getItem('cco.locale');
+    if (DICTIONARIES[stored]) return stored;
+  } catch {
+    // Storage unavailable — fall through to the default.
+  }
+  return 'fr';
+}
+
+function dictLookup(dict, key) {
+  return key.split('.').reduce((obj, part) => (obj && typeof obj === 'object' ? obj[part] : undefined), dict);
+}
+
+/** Translated string for `key` in the current UI locale (non-React code). */
+export function translate(key, vars) {
+  const locale = currentUiLocale();
+  const value = dictLookup(DICTIONARIES[locale], key) ?? dictLookup(enDict, key);
+  if (typeof value !== 'string') return dictLookup(DICTIONARIES[locale], 'common.notAvailable') ?? 'Not available';
+  if (!vars) return value;
+  return value.replace(/\{(\w+)\}/g, (_, name) => (vars[name] !== undefined ? String(vars[name]) : `{${name}}`));
+}
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -121,19 +150,45 @@ export function dateLocale(locale) {
  * non-finite values render as '—' instead of "NaN%". Replaces the
  * inlined `(x * 100).toFixed(1) + '%'` that lived in 13 places.
  */
-export function formatPercent(value, digits = 1) {
+export function formatPercent(value, digits = 1, locale = currentUiLocale()) {
   if (value === null || value === undefined || value === '') return '—';
   const n = Number(value);
   if (!Number.isFinite(n)) return '—';
-  return `${(n * 100).toFixed(digits)}%`;
+  try {
+    // Locale-aware: fr-MA "12,5 %", ar-MA "٪12.5"-style via Intl, en "12.5%".
+    const formatted = new Intl.NumberFormat(dateLocale(locale), {
+      style: 'percent',
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(n);
+    // ar-MA keeps Western digits (Moroccan convention) but the percent
+    // sign should be the Arabic ٪, which some ICU builds render as %.
+    return locale === 'ar' ? formatted.replace('%', '٪') : formatted;
+  } catch {
+    return `${(n * 100).toFixed(digits)}%`;
+  }
+}
+
+/** Grouped count/number for the UI locale (fr-MA "10 000", ar-MA, en-GB). */
+export function formatNumber(value, locale = currentUiLocale(), options = {}) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  try {
+    return new Intl.NumberFormat(dateLocale(locale), options).format(n);
+  } catch {
+    return String(n);
+  }
 }
 
 /** Format a date in the workspace timezone (default Africa/Casablanca). */
 export function formatDate(value, { locale = 'en-GB', timeZone = 'Africa/Casablanca', ...options } = {}) {
   if (!value) return '—';
+  // Bare UI locales ('ar'/'fr'/'en') map to the Moroccan Intl locales, so
+  // Arabic months are ar-MA (دجنبر, not ديسمبر) at every call site.
+  const intlLocale = ['en', 'fr', 'ar'].includes(locale) ? dateLocale(locale) : locale;
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(intlLocale, {
     timeZone,
     month: 'short',
     day: 'numeric',
@@ -172,10 +227,78 @@ export function orderItemLabel(item) {
   const label = [attrs.colour, attrs.size].filter(Boolean).join(' / ');
   return label || item.name || item.sku || '—';
 }
-export function apiErrorMessage(error, fallback = 'Something went wrong') {
-  if (!error) return fallback;
-  const data = error.data;
-  if (data && typeof data === 'object' && data.error?.message) return data.error.message;
-  if (typeof error.message === 'string' && error.message) return error.message;
-  return fallback;
+// Detail fields worth naming in a validation message, mapped to their
+// translated form labels. Unknown fields are named as-is (they are field
+// identifiers, not prose) so the detail stays usable in every language.
+const DETAIL_FIELD_LABEL_KEYS = {
+  email: 'auth.email',
+  name: 'auth.name',
+  password: 'auth.password',
+  currentPassword: 'auth.password',
+  newPassword: 'auth.newPassword',
+  workspaceName: 'auth.workspaceName',
+  currency: 'auth.currency',
+  timezone: 'auth.timezone',
+  locale: 'auth.language',
+  language: 'auth.language',
+  phone: 'customers.phone',
+  sku: 'products.sku',
+};
+
+function validationDetailSuffix(error, locale) {
+  const details = error?.details || error?.data?.error?.details || [];
+  if (!Array.isArray(details) || details.length === 0) return '';
+  if (locale === 'en') {
+    // English UI may keep the server's own detail messages.
+    const messages = details.map((d) => d?.message).filter(Boolean);
+    return messages.length ? ` ${messages.join(' ')}` : '';
+  }
+  const fields = [...new Set(details.map((d) => d?.field).filter(Boolean))].map((field) => {
+    const key = DETAIL_FIELD_LABEL_KEYS[field];
+    return key ? translate(key) : field;
+  });
+  return fields.length ? ` (${fields.join(', ')})` : '';
+}
+
+/**
+ * Render an API/client error in the UI language.
+ *
+ * The server's error.message is English prose and is NEVER shown in a
+ * French/Arabic UI: the stable error.code is mapped through the
+ * errorCodes.* dictionary instead (every code the server emits is
+ * covered), falling back to the caller's translated `fallback`, then to
+ * the translated generic server error. English UI keeps the server
+ * message when there is one (it carries the most detail), except for
+ * coded client errors, which use the dictionary in every language.
+ * Validation details stay usable: field names are appended (translated
+ * where a label exists); raw English detail prose is English-only.
+ */
+/** Diagnostic prose stored by the server (lastError, log message, row
+ *  reason…) is English-only; never surface it raw in a FR/AR UI. */
+export function localizedServerText(text) {
+  if (!text) return '';
+  return currentUiLocale() === 'en' ? String(text) : translate('errors.serverError');
+}
+
+export function apiErrorMessage(error, fallback) {
+  const locale = currentUiLocale();
+  const generic = fallback || translate('errors.serverError');
+  if (!error) return generic;
+  const code = error.code || error.data?.error?.code || null;
+  if (code) {
+    const mapped = dictLookup(DICTIONARIES[locale], `errorCodes.${code}`) ?? dictLookup(enDict, `errorCodes.${code}`);
+    if (typeof mapped === 'string') {
+      // English + a specific server message beats the generic mapping,
+      // unless the caller supplied a more specific translated fallback
+      // for a known code (e.g. login/register failure copy).
+      if (locale === 'en' && error.data?.error?.message && !fallback) return error.data.error.message;
+      return mapped + validationDetailSuffix(error, locale);
+    }
+    return generic + validationDetailSuffix(error, locale);
+  }
+  // Network failure (fetch TypeError) — no code, no envelope.
+  const message = typeof error.message === 'string' ? error.message : '';
+  if (/failed to fetch|network|load failed/i.test(message)) return translate('common.networkError');
+  if (locale === 'en' && message) return message;
+  return generic;
 }

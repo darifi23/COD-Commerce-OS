@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { authService } from '../services/auth'
 import { UNAUTHORIZED_EVENT } from '../services/api'
+import { useLanguage } from '../i18n/LanguageContext'
 
 // Auth state: the user + the workspaces they belong to, from GET /auth/me.
 // The session lives in HTTP-only cookies; nothing auth-related is stored
@@ -31,6 +32,7 @@ function normaliseMe(data) {
 }
 
 export function AuthProvider({ children }) {
+  const { applyAccountLocale, clearAuthLocaleChoice } = useLanguage()
   const [user, setUser] = useState(null)
   const [workspaces, setWorkspaces] = useState([])
   const [loading, setLoading] = useState(true)
@@ -41,13 +43,17 @@ export function AuthProvider({ children }) {
       const { user: u, workspaces: ws } = normaliseMe(data)
       setUser(u)
       setWorkspaces(ws)
+      // Account locale wins on auth load (LanguageContext conflict rule).
+      // With a workspace, WorkspaceContext applies the workspace locale
+      // (the PATCHable one); without one, fall back to the user locale.
+      if (ws.length === 0 && u?.locale) applyAccountLocale(u.locale)
       return { user: u, workspaces: ws }
     } catch {
       setUser(null)
       setWorkspaces([])
       return { user: null, workspaces: [] }
     }
-  }, [])
+  }, [applyAccountLocale])
 
   useEffect(() => {
     let cancelled = false
@@ -84,9 +90,10 @@ export function AuthProvider({ children }) {
       const { user: u, workspaces: ws } = normaliseMe(data)
       setUser(u)
       setWorkspaces(ws)
+      if (ws.length === 0 && u?.locale) applyAccountLocale(u.locale)
       return data
     },
-    [],
+    [applyAccountLocale],
   )
 
   const register = useCallback(async (payload) => {
@@ -99,12 +106,23 @@ export function AuthProvider({ children }) {
     // defaultCurrency, locale, timezone.)
     const w = data?.workspace || null
     const ws = w
-      ? [{ id: w.id, name: w.name, role: 'owner', currency: w.defaultCurrency, timezone: w.timezone }]
+      ? [
+          {
+            id: w.id,
+            name: w.name,
+            role: 'owner',
+            currency: w.defaultCurrency,
+            timezone: w.timezone,
+            language: w.locale,
+          },
+        ]
       : []
     setUser(u)
     setWorkspaces(ws)
+    if (w?.locale) applyAccountLocale(w.locale)
+    else if (u?.locale) applyAccountLocale(u.locale)
     return data
-  }, [])
+  }, [applyAccountLocale])
 
   const logout = useCallback(async () => {
     try {
@@ -115,8 +133,12 @@ export function AuthProvider({ children }) {
     } finally {
       setUser(null)
       setWorkspaces([])
+      // Next login must follow that account's locale again; the explicit
+      // auth-page choice only outranks the account for one login. The UI
+      // language itself stays as-is on the login page.
+      clearAuthLocaleChoice()
     }
-  }, [])
+  }, [clearAuthLocaleChoice])
 
   const value = useMemo(
     () => ({ user, workspaces, loading, login, register, logout, refreshMe }),

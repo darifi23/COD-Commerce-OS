@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -25,6 +25,39 @@
         }
       } catch (e) {
         /* Storage unavailable — stay light. */
+      }
+    </script>
+    <!-- Language: apply the persisted UI locale (or browser language, else
+         French — the server default) before first paint, mirroring the
+         theme script above, so Arabic never flashes LTR/English. The
+         account locale is applied by the app after auth loads and then
+         cached back to localStorage by LanguageContext. -->
+    <script>
+      try {
+        var storedLocale = localStorage.getItem('cco.locale')
+        var locale = ['en', 'fr', 'ar'].indexOf(storedLocale) >= 0 ? storedLocale : null
+        if (!locale) {
+          var candidates = navigator.languages || [navigator.language]
+          for (var i = 0; i < candidates.length; i++) {
+            var code = String(candidates[i] || '').slice(0, 2).toLowerCase()
+            if (['en', 'fr', 'ar'].indexOf(code) >= 0) {
+              locale = code
+              break
+            }
+          }
+        }
+        locale = locale || 'fr'
+        document.documentElement.lang = locale
+        document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
+        var descriptions = {
+          en: 'COD Commerce OS — Delivered Profit Intelligence for Cash on Delivery merchants in Morocco.',
+          fr: 'COD Commerce OS — le bénéfice réel des commandes livrées, pour les e-commerçants COD au Maroc.',
+          ar: 'COD Commerce OS — معرفة الربح الحقيقي من الطلبات المسلَّمة لتجار الدفع عند الاستلام في المغرب.',
+        }
+        var description = document.querySelector('meta[name="description"]')
+        if (description) description.setAttribute('content', descriptions[locale])
+      } catch (e) {
+        /* Storage unavailable — LanguageProvider resolves the locale. */
       }
     </script>
     <title>COD Commerce OS</title>

@@ -23,7 +23,7 @@ const SOURCES = ['web', 'youcan', 'shopify', 'whatsapp', 'phone', 'instagram', '
 export function Onboarding() {
   const { refreshMe } = useAuth()
   const { hasWorkspace, setWorkspace } = useWorkspace()
-  const { t, locale } = useLanguage()
+  const { t, locale, setLocale } = useLanguage()
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [serverError, setServerError] = useState('')
@@ -55,6 +55,14 @@ export function Onboarding() {
     resolver: zodResolver(storeSchema),
     defaultValues: { name: '', source: 'web' },
   })
+
+  // Picking a language switches the whole UI immediately; it is sent as
+  // the new workspace's locale on submit.
+  const languageField = workspaceForm.register('language')
+  const handleLanguageChange = (event) => {
+    languageField.onChange(event)
+    setLocale(event.target.value)
+  }
 
   const createWorkspace = async (values) => {
     setServerError('')
@@ -125,7 +133,7 @@ export function Onboarding() {
               </Select>
             </FormField>
             <FormField label={t('onboarding.language')} htmlFor="ws-language">
-              <Select id="ws-language" {...workspaceForm.register('language')}>
+              <Select id="ws-language" {...languageField} onChange={handleLanguageChange}>
                 <option value="en">English</option>
                 <option value="fr">Français</option>
                 <option value="ar">العربية</option>

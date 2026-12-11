@@ -261,11 +261,11 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
                     <li key={event.id || `${event.at || ''}-${i}`} className="relative">
                       <span className="absolute -start-[21px] top-1 h-3 w-3 rounded-full border-2 border-white bg-brand-500 dark:border-ink-850" aria-hidden="true" />
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {event.label || event.status || '—'}
+                        {event.status ? t(`enumLabels.shipmentStatuses.${event.status}`) : t('common.notAvailable')}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {event.at ? formatDateTime(event.at, { locale }) : ''}
-                        {event.status && event.label ? ` · ${event.status}` : ''}
+                        {event.label && event.label !== event.status ? ` · ${event.label}` : ''}
                       </p>
                     </li>
                   ))}
@@ -337,7 +337,7 @@ function ShipmentDetailModal({ shipment, senditCarrierIds, onClose }) {
 }
 
 function CreateShipmentModal({ open, onClose }) {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const queryClient = useQueryClient()
   const [orderId, setOrderId] = useState('')
   const [carrierId, setCarrierId] = useState('')
@@ -411,7 +411,7 @@ function CreateShipmentModal({ open, onClose }) {
             <option value="">{t('shipping.selectOrderPlaceholder')}</option>
             {readyOrders.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.orderNumber || o.id} — {formatMoney(o.codAmountMinor ?? o.totalMinor, 'MAD', 'en')}
+                {o.orderNumber || o.id} — {formatMoney(o.codAmountMinor ?? o.totalMinor, 'MAD', locale)}
               </option>
             ))}
           </Select>

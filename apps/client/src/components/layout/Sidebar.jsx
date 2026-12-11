@@ -31,7 +31,7 @@ function NavContent({ collapsed, onNavigate }) {
   const { role } = useWorkspace()
   const visibleItems = NAV_ITEMS.filter((item) => !item.minRole || isAtLeast(role, item.minRole))
   return (
-    <nav className="mt-4 space-y-1 px-2" aria-label="Main">
+    <nav className="mt-4 space-y-1 px-2" aria-label={t('a11y.mainNavigation')}>
       {visibleItems.map(({ to, key, icon: Icon }) => (
         <NavLink
           key={to}
@@ -109,7 +109,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
             type="button"
             onClick={onToggle}
             className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-ink-800"
-            aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            aria-label={collapsed ? t('a11y.expandNavigation') : t('a11y.collapseNavigation')}
           >
             <ChevronsLeft className={cn('h-4 w-4 transition-transform', collapsed && 'rotate-180 rtl:-rotate-180')} aria-hidden="true" />
             {!collapsed && <span>{t('nav.menu')}</span>}

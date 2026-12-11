@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { useLanguage } from '../../i18n/LanguageContext'
 
@@ -5,11 +6,17 @@ import { useLanguage } from '../../i18n/LanguageContext'
 // forgot / reset). Language can be switched before logging in.
 export function AuthLayout({ title, subtitle, children }) {
   const { t } = useLanguage()
+
+  // Document title on auth pages (and after logout, which lands here):
+  // translated page title + brand, kept in sync with the UI language.
+  useEffect(() => {
+    document.title = title ? `${title} — ${t('app.name')}` : t('app.name')
+  }, [title, t])
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 dark:bg-ink-950">
       <header className="flex items-center justify-between px-4 py-4 sm:px-6">
         <span className="text-lg font-bold text-slate-900 dark:text-white">{t('app.name')}</span>
-        <LanguageSwitcher />
+        <LanguageSwitcher variant="auth" />
       </header>
       <main className="flex flex-1 items-center justify-center px-4 pb-12">
         <div className="w-full max-w-md animate-rise">

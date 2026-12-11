@@ -140,13 +140,9 @@ export function OrderDetail() {
     onError: (err) => {
       // The backend validates the transition table and answers 409
       // INVALID_TRANSITION with the allowed states in `details`.
-      const details = (err.details || [])
-        .map((d) => d.message)
-        .filter(Boolean)
-        .join(' ');
       setTransitionError(
         err.code === 'INVALID_TRANSITION'
-          ? `${apiErrorMessage(err, t('orderDetail.invalidTransition'))}${details ? ` ${details}` : ''}`
+          ? apiErrorMessage(err, t('orderDetail.invalidTransition'))
           : apiErrorMessage(err, t('errors.serverError')),
       );
     },
@@ -288,7 +284,7 @@ export function OrderDetail() {
           </h1>
           <p className="page-subtitle">
             {order.createdAt ? formatDateTime(order.createdAt, { locale: dateLocale }) : ''}
-            {order.source ? ` · ${t(`orderSources.${order.source}`) || order.source}` : ''}
+            {order.source ? ` · ${t(`orderSources.${order.source}`)}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -562,7 +558,7 @@ export function OrderDetail() {
               {events.map((e) => (
                 <li key={e.id} className="relative border-s-2 border-slate-200 ps-4 dark:border-ink-700">
                   <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {e.type && EVENT_TYPE_KEYS[e.type] ? t(EVENT_TYPE_KEYS[e.type]) : e.type || '—'}
+                    {e.type && EVENT_TYPE_KEYS[e.type] ? t(EVENT_TYPE_KEYS[e.type]) : t('common.notAvailable')}
                     {(e.previousStatus || e.fromStatus) && (e.newStatus || e.toStatus) ? (
                       <span className="ms-2 inline-flex items-center gap-1">
                         <StatusBadge
@@ -589,7 +585,7 @@ export function OrderDetail() {
                       : e.actor
                         ? ` · ${t('orderDetail.by')} ${e.actor}`
                         : ` · ${t('orderDetail.system')}`}
-                    {e.source ? ` · ${e.source}` : ''}
+                    {e.source ? ` · ${t(`enumLabels.orderEventSources.${e.source}`)}` : ''}
                   </p>
                 </li>
               ))}

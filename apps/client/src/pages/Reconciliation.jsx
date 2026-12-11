@@ -33,7 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui'
-import { apiErrorMessage, formatDate, formatMoney, madToMinor, minorToMad } from '../lib/utils'
+import { apiErrorMessage, formatDate, formatMoney, madToMinor, minorToMad, localizedServerText } from '../lib/utils'
 import { useListParams } from '../hooks/useListParams'
 import { dateRangeError, dateStringInTimezone } from '../lib/dates'
 
@@ -699,13 +699,13 @@ export function Reconciliation() {
                 <TableBody>
                   {exceptions.map((e, i) => (
                     <TableRow key={e.orderId || `${e.type}-${i}`}>
-                      <TableCell><Badge variant="warning">{e.type}</Badge></TableCell>
+                      <TableCell><Badge variant="warning">{t(`enumLabels.reconciliationExceptions.${e.type}`)}</Badge></TableCell>
                       <TableCell className="font-medium">
                         {e.orderId ? <Link to={`/orders/${e.orderId}`} className="text-brand-700 hover:text-brand-800">{e.orderNumber || e.orderId}</Link> : (e.orderNumber || '—')}
                       </TableCell>
                       <TableCell className="text-end">{formatMoney(e.expected, 'MAD', locale)}</TableCell>
                       <TableCell className="text-end">{formatMoney(e.settled, 'MAD', locale)}</TableCell>
-                      <TableCell className="max-w-64">{e.reason || '—'}</TableCell>
+                      <TableCell className="max-w-64">{e.reason ? localizedServerText(e.reason) : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

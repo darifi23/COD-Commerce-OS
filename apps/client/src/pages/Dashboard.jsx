@@ -27,7 +27,7 @@ import {
   Select,
   Spinner,
 } from '../components/ui'
-import { apiErrorMessage, formatMoney } from '../lib/utils'
+import { apiErrorMessage, formatMoney, formatNumber } from '../lib/utils'
 import { AnalyticsAiPanel } from '../components/ai/AnalyticsAiPanel'
 
 const SOURCES = ['web', 'youcan', 'shopify', 'whatsapp', 'phone', 'instagram', 'manual']
@@ -196,7 +196,7 @@ export function Dashboard() {
                 </Button>
               </>
             ) : (
-              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{storeCount}</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-slate-100">{formatNumber(storeCount, locale)}</p>
             )}
             {storesAvailable && storeCount === 0 && !storesQuery.isPending ? (
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('dashboard.noStoresHint')}</p>

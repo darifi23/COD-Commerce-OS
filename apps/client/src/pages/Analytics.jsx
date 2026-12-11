@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui';
-import { apiErrorMessage, formatDate, formatMoney, formatPercent } from '../lib/utils';
+import { apiErrorMessage, dateLocale, formatDate, formatMoney, formatNumber, formatPercent } from '../lib/utils';
 import { useListParams } from '../hooks/useListParams';
 import { dateRangeError } from '../lib/dates';
 
@@ -50,7 +50,7 @@ function toMad(minor) {
 }
 
 function shortDate(value, locale) {
-  return formatDate(value, { locale, month: 'short', day: 'numeric' });
+  return formatDate(value, { locale: dateLocale(locale), month: 'short', day: 'numeric' });
 }
 
 export function Analytics() {
@@ -314,23 +314,23 @@ export function Analytics() {
           <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               label={t('analytics.collectionRate')}
-              value={collectionRate != null ? formatPercent(collectionRate) : '—'}
+              value={collectionRate != null ? formatPercent(collectionRate, 1, locale) : '—'}
               caption={t('analytics.collectionRateHint')}
             />
             <KpiCard
               label={t('analytics.returnRate')}
-              value={report?.returnRate != null ? formatPercent(report.returnRate) : '—'}
+              value={report?.returnRate != null ? formatPercent(report.returnRate, 1, locale) : '—'}
               caption={t('analytics.returnRateHint')}
             />
             <KpiCard
               label={t('analytics.netMargin')}
-              value={profit.netMargin != null ? formatPercent(profit.netMargin) : '—'}
+              value={profit.netMargin != null ? formatPercent(profit.netMargin, 1, locale) : '—'}
               caption={t('analytics.netMarginHint')}
             />
             <KpiCard
               label={t('analytics.deliveredOrders')}
               value={report?.deliveredOrders ?? '—'}
-              caption={`${t('analytics.avgDaysToDeliver')}: ${delivery?.avgDaysToDeliver != null ? delivery.avgDaysToDeliver.toFixed(1) : '—'}`}
+              caption={`${t('analytics.avgDaysToDeliver')}: ${delivery?.avgDaysToDeliver != null ? formatNumber(delivery.avgDaysToDeliver, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—'}`}
             />
           </div>
 
@@ -488,7 +488,7 @@ export function Analytics() {
                             {formatMoney(row.deliveredRevenueMinor ?? 0, 'MAD', locale)}
                           </TableCell>
                           <TableCell className="text-end">
-                            {row.returnRate != null ? formatPercent(row.returnRate) : '—'}
+                            {row.returnRate != null ? formatPercent(row.returnRate, 1, locale) : '—'}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -534,7 +534,7 @@ export function Analytics() {
                               {r.deliveredOrders ?? r.totalOrders ?? '—'}
                             </TableCell>
                             <TableCell className="text-end">
-                              {r.returnRate != null ? formatPercent(r.returnRate) : '—'}
+                              {r.returnRate != null ? formatPercent(r.returnRate, 1, locale) : '—'}
                             </TableCell>
                             <TableCell className="text-end">
                               {formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}
@@ -625,7 +625,7 @@ export function Analytics() {
                           <TableCell className="font-medium">{r.name || '—'}</TableCell>
                           <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
                           <TableCell className="text-end">
-                            {r.returnRate != null ? formatPercent(r.returnRate) : '—'}
+                            {r.returnRate != null ? formatPercent(r.returnRate, 1, locale) : '—'}
                           </TableCell>
                           <TableCell className="text-end">
                             {formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}

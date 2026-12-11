@@ -21,7 +21,7 @@ export function WorkspaceSwitcher({ className }) {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="focus-ring inline-flex h-11 max-w-36 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:h-9 sm:max-w-56 dark:border-ink-600 dark:text-slate-200 dark:hover:bg-ink-800"
+        className="focus-ring inline-flex h-11 max-w-24 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 min-[400px]:max-w-36 sm:h-9 sm:max-w-56 dark:border-ink-600 dark:text-slate-200 dark:hover:bg-ink-800"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t('nav.switchWorkspace')}
@@ -53,7 +53,7 @@ export function WorkspaceSwitcher({ className }) {
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{w.name}</span>
-                  {w.role ? <span className="block text-xs capitalize text-slate-500">{w.role}</span> : null}
+                  {w.role ? <span className="block text-xs capitalize text-slate-500">{t(`roles.${w.role}`)}</span> : null}
                 </span>
                 {w.id === currentWorkspaceId ? (
                   <Check className="h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />

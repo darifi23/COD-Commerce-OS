@@ -34,7 +34,11 @@ export function Login() {
       const from = location.state?.from?.pathname
       navigate(from && from !== '/login' ? from : '/', { replace: true })
     } catch (err) {
-      setServerError(apiErrorMessage(err, t('auth.loginFailed')))
+      // A rejected login is UNAUTHENTICATED, whose generic mapping is the
+      // session-expired copy — wrong here: the user mistyped credentials.
+      setServerError(
+        err?.code === 'UNAUTHENTICATED' ? t('auth.loginFailed') : apiErrorMessage(err, t('auth.loginFailed')),
+      )
     }
   }
 

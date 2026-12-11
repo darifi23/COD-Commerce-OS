@@ -195,7 +195,7 @@ function RequestModal({ open, onClose, onCreated }) {
                       {customerDisplayName(order.customer || order.customerSnapshot || {})}
                     </span>
                     <span className="text-slate-500">
-                      {t(`orderStatuses.${order.status}`) || order.status}
+                      {t(`orderStatuses.${order.status}`)}
                     </span>
                   </button>
                 </li>
@@ -403,7 +403,7 @@ function ReturnDetail({ returnId, onChanged }) {
         </div>
         <div className="flex justify-between gap-2">
           <dt className="text-slate-500">{t('returns.reason')}</dt>
-          <dd>{t(`returns.reasons.${ret.reason}`) || ret.reason}</dd>
+          <dd>{t(`returns.reasons.${ret.reason}`)}</dd>
         </div>
         <div className="flex justify-between gap-2">
           <dt className="text-slate-500">{t('returns.status')}</dt>
@@ -735,7 +735,7 @@ export function Returns() {
                         <TableCell>
                           {ret.customerName || customerDisplayName(ret.customer || {}) || '—'}
                         </TableCell>
-                        <TableCell>{t(`returns.reasons.${ret.reason}`) || ret.reason}</TableCell>
+                        <TableCell>{t(`returns.reasons.${ret.reason}`)}</TableCell>
                         <TableCell>
                           <Badge>{statusLabel(t, ret.status)}</Badge>
                         </TableCell>

@@ -773,7 +773,7 @@ export function Finance() {
                       <p>{t('finance.adModeUsed', { mode: profitMeta.adAllocationMode })}</p>
                     ) : null}
                     {profit.netMargin != null ? (
-                      <p>{t('finance.netMargin', { margin: formatPercent(profit.netMargin) })}</p>
+                      <p>{t('finance.netMargin', { margin: formatPercent(profit.netMargin, 1, locale) })}</p>
                     ) : null}
                   </ProfitBreakdown>
                   <ProfitBreakdown
@@ -791,7 +791,7 @@ export function Finance() {
                 <dl className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400 [&>div+div]:border-s [&>div+div]:border-slate-200 [&>div+div]:ps-3 dark:[&>div+div]:border-ink-700">
                   <div className="flex gap-1">
                     <dt>{t('finance.basis')}:</dt>
-                    <dd className="font-medium text-slate-700 dark:text-slate-200">{report.basis || '—'}</dd>
+                    <dd className="font-medium text-slate-700 dark:text-slate-200">{report.basis ? t(`finance.basisValues.${report.basis}`) : '—'}</dd>
                   </div>
                   <div className="flex gap-1">
                     <dt>{t('finance.deliveredOrders')}:</dt>
@@ -802,7 +802,7 @@ export function Finance() {
                   <div className="flex gap-1">
                     <dt>{t('finance.returnRate')}:</dt>
                     <dd className="font-medium text-slate-700 dark:text-slate-200">
-                      {report.returnRate != null ? formatPercent(report.returnRate) : '—'}
+                      {report.returnRate != null ? formatPercent(report.returnRate, 1, locale) : '—'}
                     </dd>
                   </div>
                   {report.breakdown?.expectedProfit != null ? (
@@ -941,7 +941,7 @@ export function Finance() {
                                   <TableCell className="font-medium">{r.name || '—'}</TableCell>
                                   <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
                                   <TableCell className="text-end">
-                                    {r.returnRate != null ? formatPercent(r.returnRate) : '—'}
+                                    {r.returnRate != null ? formatPercent(r.returnRate, 1, locale) : '—'}
                                   </TableCell>
                                   <TableCell className="text-end">
                                     {formatMoney(r.netProfit, 'MAD', locale)}
@@ -1025,7 +1025,7 @@ export function Finance() {
                         {expenses.map((e) => (
                           <TableRow key={e.id}>
                             <TableCell>{formatDate(e.date, { locale })}</TableCell>
-                            <TableCell>{t(`finance.categories.${e.category}`) || e.category}</TableCell>
+                            <TableCell>{t(`finance.categories.${e.category}`)}</TableCell>
                             <TableCell className="text-end">{formatMoney(e.amount, 'MAD', locale)}</TableCell>
                             <TableCell className="max-w-48 truncate">
                               {e.description || e.note || '—'}
@@ -1106,7 +1106,7 @@ export function Finance() {
                           <TableRow key={entry.id}>
                             <TableCell>{formatDate(entry.date || entry.createdAt, { locale })}</TableCell>
                             <TableCell>
-                              <Badge variant="outline">{entry.type}</Badge>
+                              <Badge variant="outline">{t(`enumLabels.ledgerTypes.${entry.type}`)}</Badge>
                             </TableCell>
                             <TableCell className="max-w-48 truncate">
                               {entry.reference || entry.orderId || '—'}
@@ -1211,7 +1211,7 @@ function ProfitOrderRow({ row }) {
             row.orderNumber || '—'
           )}
         </TableCell>
-        <TableCell>{row.status ? t(`orderStatuses.${row.status}`) || row.status : '—'}</TableCell>
+        <TableCell>{row.status ? t(`orderStatuses.${row.status}`) : '—'}</TableCell>
         <TableCell>
           <Badge variant={settlement === 'settled' ? 'success' : 'outline'}>
             {t(`settlementStatuses.${settlement}`)}

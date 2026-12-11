@@ -1,0 +1,363 @@
+{
+ "results": [
+  {
+   "name": "register pre-paint lang (en-GB browser)",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"en\",\"dir\":\"ltr\",\"title\":\"Create your account — COD Commerce OS\",\"stored\":null}"
+  },
+  {
+   "name": "after register EN dashboard",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"en\",\"dir\":\"ltr\",\"title\":\"Dashboard — COD Commerce OS\",\"stored\":\"en\"} e2e/screenshots/lang-qa/01-en-dashboard-1280.png"
+  },
+  {
+   "name": "New product modal opens (portal)",
+   "pass": true,
+   "evidence": "{\"x\":0,\"y\":0,\"w\":1280,\"h\":900,\"parent\":\"BODY\"} e2e/screenshots/lang-qa/02-en-new-product-modal.png"
+  },
+  {
+   "name": "product created",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "name": "orders empty state EN",
+   "pass": true,
+   "evidence": "Skip to main content | COD Commerce OS | Dashboard | Orders | Products | Customers | Finance | Reconciliation | Analytics | Integrations | Shipping | Automation | Returns | Team | Billing | Settings | Menu | QA Lang Shop mxj3dwmw | Engl"
+  },
+  {
+   "name": "CSV import result EN",
+   "pass": true,
+   "evidence": "Skip to main content | COD Commerce OS | Dashboard | Orders | Products | Customers | Finance | Reconciliation | Analytics | Integrations | Shipping | Automation | Returns | Team | Billing | Settings | Menu | QA Lang Shop mxj3dwmw | English | Q | QA Lang mxj3dwmw | Orders |  | Every order, from new to delivered — amounts shown in MAD. |  | Import CS"
+  },
+  {
+   "name": "orders list has seeded order + badge EN",
+   "pass": true,
+   "evidence": "Skip to main content | COD Commerce OS | Dashboard | Orders | Products | Customers | Finance | Reconciliation | Analytics | Integrations | Shipping | Automation | Returns | Team | Billing | Settings | Menu | QA Lang Shop mxj3dwmw | English | Q | QA Lang mxj3dwmw | Orders |  | Every order, from new to delivered — amounts shown in MAD. |  | Import CSV | Export CSV | Orders | Possible duplicates | Status | All statuses | New | Awaiting confirmation | Confirmed | Read e2e/screenshots/lang-qa/03-en-orders-1280.png"
+  },
+  {
+   "name": "orders search URL-sync",
+   "pass": true,
+   "evidence": "http://localhost:5173/orders?search=Fatima"
+  },
+  {
+   "name": "FR switch 1280: lang/dir/title/sidebar",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Commandes — COD Commerce OS\",\"stored\":\"fr\"}"
+  },
+  {
+   "name": "FR stored + globe label",
+   "pass": true,
+   "evidence": "Français"
+  },
+  {
+   "name": "FR orders English leftovers",
+   "pass": false,
+   "evidence": "orders.importCsv=\"Import CSV\""
+  },
+  {
+   "name": "FR /dashboard translated, no EN leftovers, no overflow",
+   "pass": true,
+   "evidence": "title=Tableau de bord — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "FR /products translated, no EN leftovers, no overflow",
+   "pass": true,
+   "evidence": "title=Produits — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "FR /customers translated, no EN leftovers, no overflow",
+   "pass": true,
+   "evidence": "title=Clients — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "FR /finance translated, no EN leftovers, no overflow",
+   "pass": false,
+   "evidence": "title=Finance — COD Commerce OS over=0 leftovers=orderStatuses.delivered=\"Delivered\"; shippingStatuses.delivered=\"Delivered\"; analytics.delivered=\"Delivered\"; shipping.statuses.delivered=\"Delivered\"; enumLabels.shipmentStatuses.delivered=\"Delivered\""
+  },
+  {
+   "name": "FR /settings translated, no EN leftovers, no overflow",
+   "pass": true,
+   "evidence": "title=Paramètres — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "FR finance money format (comma decimal)",
+   "pass": true,
+   "evidence": "0,00 MAD | 0,00 MAD | 0,00 MAD"
+  },
+  {
+   "name": "FR percent format sample",
+   "pass": true,
+   "evidence": "0,0 % | —\t0\t0,0 %\t0,00 MAD"
+  },
+  {
+   "name": "FR new-product modal translated",
+   "pass": true,
+   "evidence": "Aller au contenu principal | COD Commerce OS | Tableau de bord | Commandes | Produits | Clients | Finance | Rapprochement | Analytique | Intégrations | Expédition | Automatisation | Retours | Équipe | Facturation | Paramètres | Menu | QA Lang Shop mxj3dwmw | Français | Q | QA Lang mxj3dwmw e2e/screenshots/lang-qa/07-fr-new-product-modal.png"
+  },
+  {
+   "name": "FR validation error not English",
+   "pass": true,
+   "evidence": "Aller au contenu principal | COD Commerce OS | Tableau de bord | Commandes | Produits | Clients | Finance | Rapprochement | Analytique | Intégrations | Expédition | Automatisation | Retours | Équipe | Facturation | Paramètres | Menu | QA Lang Shop mxj3dwmw | Français | Q | QA Lang mxj3dwmw | Produits |  | Tout ce que vous vendez : variantes, prix et stock. |  | Nouveau produit | Statut | Tous les statuts | Actif | Brouillon | Archivé | NOM DU PRODUIT\tVARIANT leftovers="
+  },
+  {
+   "name": "Settings select reflects FR",
+   "pass": true,
+   "evidence": "value=fr"
+  },
+  {
+   "name": "Settings change to AR switches whole UI instantly + RTL",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"الإعدادات — COD Commerce OS\",\"stored\":\"ar\"} e2e/screenshots/lang-qa/08-ar-settings-1280.png"
+  },
+  {
+   "name": "Settings save in AR (notice/error not English)",
+   "pass": true,
+   "evidence": "تخطَّ إلى المحتوى الرئيسي | COD Commerce OS | لوحة التحكم | الطلبات | المنتجات | العملاء | المالية | التسوية | التحليلات | التكاملات | الشحن | الأتمتة | المرتجعات | الفريق | الفوترة | الإعدادات | القائمة | QA Lang Shop mxj3dwmw | العربية | Q | QA Lang mxj3dwmw | الإعدادات |  | إعدادات مساحة العمل هذه فقط. |  | مساحة العمل |  | يمكن للمالك فقط تغيير إعد"
+  },
+  {
+   "name": "AR /dashboard RTL, no EN leftovers, no overflow @1280",
+   "pass": true,
+   "evidence": "title=لوحة التحكم — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "AR /orders RTL, no EN leftovers, no overflow @1280",
+   "pass": true,
+   "evidence": "title=الطلبات — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "AR /products RTL, no EN leftovers, no overflow @1280",
+   "pass": true,
+   "evidence": "title=المنتجات — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "AR /customers RTL, no EN leftovers, no overflow @1280",
+   "pass": true,
+   "evidence": "title=العملاء — COD Commerce OS over=0 leftovers=none"
+  },
+  {
+   "name": "AR /finance RTL, no EN leftovers, no overflow @1280",
+   "pass": false,
+   "evidence": "title=المالية — COD Commerce OS over=0 leftovers=orderStatuses.delivered=\"Delivered\"; shippingStatuses.delivered=\"Delivered\"; analytics.delivered=\"Delivered\"; shipping.statuses.delivered=\"Delivered\"; enumLabels.shipmentStatuses.delivered=\"Delivered\""
+  },
+  {
+   "name": "AR orders money/date (د.م. or Arabic month)",
+   "pass": true,
+   "evidence": "\tCasablanca\tجديد\tالدفع عند الاستلام معلّق\t‏498,00 د.م.‏\t11 دجنبر 2026، 14:39"
+  },
+  {
+   "name": "AR status badge translated (no raw enum)",
+   "pass": true,
+   "evidence": "تخطَّ إلى المحتوى الرئيسي | COD Commerce OS | لوحة التحكم | الطلبات | المنتجات | العملاء | المالية | التسوية | التحليلات | التكاملات | الشحن | الأتمتة | المرتجعات | الفريق | الفوترة | الإعدادات | القائمة | QA Lang Shop mxj3dwmw | العربية | Q | QA Lang mxj3dwmw | الطلبات |  | كل طلب، من الجديد إلى المسلَّم — المبالغ معروضة بالدرهم. |  | استيراد CSV | تصدير CSV | الطلبات | مكررات محتملة | الحالة | كل الحالات | جديد | بانتظار التأكيد | مؤكد | جاهز للشحن | تم الشحن | في الطريق | مشكلة في التوصيل | تم التسليم | مُرجع | ملغى | لا رد | الدفع | الكل | غير مدفوع | الدفع عند الاستلام معلّق | تم "
+  },
+  {
+   "name": "AR modal+validation not English",
+   "pass": true,
+   "evidence": "تخطَّ إلى المحتوى الرئيسي | COD Commerce OS | لوحة التحكم | الطلبات | المنتجات | العملاء | المالية | التسوية | التحليلات | التكاملات | الشحن | الأتمتة | المرتجعات | الفريق | الفوترة | الإعدادات | القائمة | QA Lang Shop mxj3dwmw | العربية | Q | QA Lang mxj3dwmw | المنتجات |  | كل ما تبيعه، مع المتغيرات والأسعار والمخزون. |  | منتج جديد | الحالة | كل الحالات | نشط | مسودة | مؤرشف | اسم المنتج\tالمتغيرات\tإجمالي ا leftovers= e2e/screenshots/lang-qa/11-ar-new-product-modal.png"
+  },
+  {
+   "name": "AR dashboard overflow @320, globe visible",
+   "pass": true,
+   "evidence": "over=0 globe={\"x\":60,\"y\":5.5,\"width\":94,\"height\":44} text=عربي"
+  },
+  {
+   "name": "AR dashboard overflow @390, globe visible",
+   "pass": true,
+   "evidence": "over=0 globe={\"x\":60,\"y\":5.5,\"width\":94,\"height\":44} text=عربي"
+  },
+  {
+   "name": "AR dashboard overflow @768, globe visible",
+   "pass": true,
+   "evidence": "over=0 globe={\"x\":222,\"y\":5.5,\"width\":109,\"height\":44} text=العربية"
+  },
+  {
+   "name": "AR dashboard overflow @1920, globe visible",
+   "pass": true,
+   "evidence": "over=0 globe={\"x\":222,\"y\":5.5,\"width\":109,\"height\":44} text=العربية"
+  },
+  {
+   "name": "390 globe shows عربي, >=44px",
+   "pass": true,
+   "evidence": "عربي {\"x\":60,\"y\":5.5,\"width\":94,\"height\":44}"
+  },
+  {
+   "name": "390 AR->EN via globe",
+   "pass": true,
+   "evidence": "{\"sw\":390,\"iw\":390,\"over\":0,\"lang\":\"en\",\"dir\":\"ltr\",\"title\":\"Orders — COD Commerce OS\",\"stored\":\"en\"} e2e/screenshots/lang-qa/14-en-orders-390.png"
+  },
+  {
+   "name": "390 globe shows EN",
+   "pass": true,
+   "evidence": "EN"
+  },
+  {
+   "name": "390 EN->FR via globe, shows FR",
+   "pass": true,
+   "evidence": "{\"sw\":390,\"iw\":390,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Commandes — COD Commerce OS\",\"stored\":\"fr\"}"
+  },
+  {
+   "name": "390 FR->AR via globe RTL",
+   "pass": true,
+   "evidence": "{\"sw\":390,\"iw\":390,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"الطلبات — COD Commerce OS\",\"stored\":\"ar\"} e2e/screenshots/lang-qa/15-ar-orders-390.png"
+  },
+  {
+   "name": "AR mobile drawer opens",
+   "pass": true,
+   "evidence": "{\"x\":0,\"w\":390,\"iw\":390,\"text\":\"COD Commerce OS\\nلوحة التحكم\\nالطلبات\\nالمنتجات\\nالعملاء\\nالمالية\\nالتسوية\\nالتحليلات\\nالتكاملات\\nالشحن\\nالأتمتة\\nالمرتجعات\\nالفريق\\n\"} e2e/screenshots/lang-qa/16-ar-drawer-390.png"
+  },
+  {
+   "name": "AR /dashboard overflow @390",
+   "pass": true,
+   "evidence": "over=0"
+  },
+  {
+   "name": "AR /orders overflow @390",
+   "pass": true,
+   "evidence": "over=0"
+  },
+  {
+   "name": "AR /finance overflow @390",
+   "pass": true,
+   "evidence": "over=0"
+  },
+  {
+   "name": "dashboard overflow @320 en",
+   "pass": true,
+   "evidence": "over=0 lang=en"
+  },
+  {
+   "name": "dashboard overflow @320 fr",
+   "pass": true,
+   "evidence": "over=0 lang=fr"
+  },
+  {
+   "name": "dashboard overflow @320 ar",
+   "pass": true,
+   "evidence": "over=0 lang=ar"
+  },
+  {
+   "name": "Keyboard Enter opens language menu, focus into menu",
+   "pass": true,
+   "evidence": "{\"expanded\":\"true\",\"focused\":\"العربية\",\"role\":\"option\"}"
+  },
+  {
+   "name": "Keyboard ArrowDown moves in menu",
+   "pass": true,
+   "evidence": "from=العربية to=English"
+  },
+  {
+   "name": "Keyboard Escape closes + focus returns to globe",
+   "pass": true,
+   "evidence": "{\"expanded\":\"false\",\"focusedLabel\":\"اللغة: العربية\"}"
+  },
+  {
+   "name": "Keyboard Home+Enter selects English",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"en\",\"dir\":\"ltr\",\"title\":\"Dashboard — COD Commerce OS\",\"stored\":\"en\"}"
+  },
+  {
+   "name": "pre-persistence AR set",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"لوحة التحكم — COD Commerce OS\",\"stored\":\"ar\"}"
+  },
+  {
+   "name": "workspace PATCH persisted locale=ar (API readback)",
+   "pass": true,
+   "evidence": "{\"success\":true,\"data\":{\"workspace\":{\"id\":\"6b1c0b266e922003df32ff5b\",\"name\":\"QA Lang Shop mxj3dwmw\",\"slug\":\"qa-lang-shop-mxj3dwmw\",\"ownerId\":\"6b1c0b266e922003df32ff58\",\"status\":\"trialing\",\"defaultCurrency\":\"MAD\",\"locale\":\"ar\",\"timezone\":\"Africa/Casablanca\",\"contactEmail\":null,\"contactPhone\":null,\"se"
+  },
+  {
+   "name": "AR persists across navigation",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"العملاء — COD Commerce OS\",\"stored\":\"ar\"}"
+  },
+  {
+   "name": "AR persists across full refresh",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"العملاء — COD Commerce OS\",\"stored\":\"ar\"}"
+  },
+  {
+   "name": "dark mode toggle (AR menu)",
+   "pass": true,
+   "evidence": "dark=true e2e/screenshots/lang-qa/17-ar-dark-1280.png"
+  },
+  {
+   "name": "language switch in dark mode",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Clients — COD Commerce OS\",\"stored\":\"fr\"} e2e/screenshots/lang-qa/18-fr-dark-1280.png"
+  },
+  {
+   "name": "logout lands on login",
+   "pass": true,
+   "evidence": "http://localhost:5173/login"
+  },
+  {
+   "name": "AR login API error not English",
+   "pass": true,
+   "evidence": "ALERT=انتهت جلستك. يرجى تسجيل الدخول مجددًا. ;; COD Commerce OS | العربية | مرحبًا بعودتك |  | سجّل الدخول إلى مساحة عملك للمتابعة. |  | انتهت جلستك. يرجى تسجيل الدخول مجددًا. |  | البريد الإلكتروني* | كلمة المرور* | نسيت كلمة المرور؟ | تسجيل الدخول |  | ليس لديك حساب بعد؟ إنشاء حساب |  | معرفة الربح الحقيقي من الطلبات المسلَّمة لتجار الدفع عند الاستلام في المغرب. leftovers= e2e/screenshots/lang-qa/19-ar-login-error.png"
+  },
+  {
+   "name": "logout/login restores account AR",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"لوحة التحكم — COD Commerce OS\",\"stored\":\"ar\"}"
+  },
+  {
+   "name": "fresh profile login page starts EN (browser)",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"en\",\"dir\":\"ltr\",\"title\":\"Welcome back — COD Commerce OS\",\"stored\":null}"
+  },
+  {
+   "name": "fresh profile login restores account AR (beats browser/local)",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"ar\",\"dir\":\"rtl\",\"title\":\"لوحة التحكم — COD Commerce OS\",\"stored\":\"ar\"} e2e/screenshots/lang-qa/20-ar-fresh-profile-login.png"
+  },
+  {
+   "name": "login-page explicit FR choice",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Bon retour — COD Commerce OS\",\"stored\":\"fr\"} e2e/screenshots/lang-qa/21-fr-login-page.png"
+  },
+  {
+   "name": "FR login API error not English",
+   "pass": true,
+   "evidence": "ALERT=Votre session a expiré. Veuillez vous reconnecter. ;; COD Commerce OS | Français | Bon retour |  | Connectez-vous à votre espace de travail pour continuer. |  | Votre session a expiré. Veuillez vous reconnecter. |  | E-mail* | Mot de passe* | Mot de passe oublié ? | Se connecter |  | Pas encore de compte ? Créer un compte |  | Bénéfice réel des commandes livrées, pour les e-commerçants COD au Maroc. leftovers="
+  },
+  {
+   "name": "login-page FR wins over account AR",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Tableau de bord — COD Commerce OS\",\"stored\":\"fr\"}"
+  },
+  {
+   "name": "login-page FR synced back to workspace locale",
+   "pass": true,
+   "evidence": "{\"success\":true,\"data\":{\"workspace\":{\"id\":\"6b1c0b266e922003df32ff5b\",\"name\":\"QA Lang Shop mxj3dwmw\",\"slug\":\"qa-lang-shop-mxj3dwmw\",\"ownerId\":\"6b1c0b266e922003df32ff58\",\"status\":\"trialing\",\"defaultCurrency\":\"MAD\",\"locale\":\"fr\",\"timezone\":\"Africa/Casablanca\",\"contactEmail\":null,\"contactPhone\":null,\"se"
+  },
+  {
+   "name": "poisoned localStorage=en reload -> account FR wins",
+   "pass": true,
+   "evidence": "{\"sw\":1280,\"iw\":1280,\"over\":0,\"lang\":\"fr\",\"dir\":\"ltr\",\"title\":\"Tableau de bord — COD Commerce OS\",\"stored\":\"fr\"}"
+  },
+  {
+   "name": "workspace switcher present (2nd workspace not created - single-ws account)",
+   "pass": true,
+   "evidence": "count=1"
+  },
+  {
+   "name": "throwaway account deleted (PDPA)",
+   "pass": true,
+   "evidence": "status 200"
+  }
+ ],
+ "consoleErrors": [
+  "main: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "main: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "fresh: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "fresh: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ],
+ "failedReqs": [],
+ "badResponses": [
+  "main: 401 GET http://localhost:5173/api/v1/auth/me",
+  "main: 401 POST http://localhost:5173/api/v1/auth/login",
+  "fresh: 401 GET http://localhost:5173/api/v1/auth/me",
+  "fresh: 401 POST http://localhost:5173/api/v1/auth/login"
+ ],
+ "userEmail": "qa-lang-mxj3dwmw@example.ma"
+}

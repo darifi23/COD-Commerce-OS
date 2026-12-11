@@ -127,7 +127,7 @@ export function OrderAiPanel({ order, customerId, onApplySuggestion }) {
                   <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
                     {t('ai.riskScore')}: {riskScore != null ? `${riskScore}/100` : '—'}
                   </span>
-                  {riskLevel ? <Badge variant={riskLevel === 'high' ? 'danger' : riskLevel === 'medium' ? 'warning' : 'default'}>{t(`ai.severities.${riskLevel}`) || riskLevel}</Badge> : null}
+                  {riskLevel ? <Badge variant={riskLevel === 'high' ? 'danger' : riskLevel === 'medium' ? 'warning' : 'default'}>{t(`ai.severities.${riskLevel}`)}</Badge> : null}
                   <AiModeBadge mode={riskMode} provider={riskProvider} t={t} />
                 </div>
                 {riskReasons.length > 0 ? (

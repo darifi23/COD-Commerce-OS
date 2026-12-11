@@ -42,7 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui'
-import { apiErrorMessage, formatDateTime } from '../lib/utils'
+import { apiErrorMessage, formatDateTime, localizedServerText } from '../lib/utils'
 import { useListParams } from '../hooks/useListParams'
 
 // Integrations (Phase 4, task 4.8) — docs/API_DOCUMENTATION.md §12.2.
@@ -261,7 +261,7 @@ function DisconnectModal({ provider, integration, onClose }) {
         ) : null}
         {integration?.lastError ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t('integrations.lastError')}: {integration.lastError}
+            {t('integrations.lastError')}: {localizedServerText(integration.lastError)}
           </p>
         ) : null}
         <div className="flex justify-end gap-2">
@@ -382,7 +382,7 @@ function SenditConfigSection({ integration, canManage, onConnect }) {
         {integration && !isConnected ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {t('integrations.sendit.notConnectedHint')}
-            {integration.lastError ? ` ${t('integrations.lastError')}: ${integration.lastError}` : ''}
+            {integration.lastError ? ` ${t('integrations.lastError')}: ${localizedServerText(integration.lastError)}` : ''}
           </p>
         ) : null}
         {!isConnected && canManage ? (
@@ -594,8 +594,8 @@ function ProviderCard({ provider, integration, canManage, onConnect, onDisconnec
           {integration?.lastError ? (
             <div className="flex justify-between gap-2">
               <dt className="text-slate-500 dark:text-slate-400">{t('integrations.lastError')}</dt>
-              <dd className="max-w-64 truncate text-red-600 dark:text-red-400" title={integration.lastError}>
-                {integration.lastError}
+              <dd className="max-w-64 truncate text-red-600 dark:text-red-400" title={localizedServerText(integration.lastError)}>
+                {localizedServerText(integration.lastError)}
               </dd>
             </div>
           ) : null}
@@ -714,10 +714,10 @@ function LogsPanel({ provider, onClose }) {
                       {log.event || log.type || log.action || '—'}
                     </TableCell>
                     <TableCell>
-                      {log.status || log.level ? <Badge variant={String(log.status || log.level).toLowerCase() === 'error' || String(log.status || log.level).toLowerCase() === 'failed' ? 'danger' : 'default'}>{log.status || log.level}</Badge> : '—'}
+                      {log.status || log.level ? <Badge variant={String(log.status || log.level).toLowerCase() === 'error' || String(log.status || log.level).toLowerCase() === 'failed' ? 'danger' : 'default'}>{t(`enumLabels.logLevels.${String(log.status || log.level).toLowerCase() === 'failed' ? 'error' : String(log.status || log.level).toLowerCase()}`)}</Badge> : '—'}
                     </TableCell>
                     <TableCell className="max-w-md text-slate-600 dark:text-slate-300">
-                      {log.message || log.detail || log.error || '—'}
+                      {localizedServerText(log.message || log.detail || log.error || '') || '—'}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -820,8 +820,8 @@ function JobsPanel() {
                         <TableCell className="font-medium">{job.name}</TableCell>
                         <TableCell><Badge variant={variant}>{label === key ? job.status : label}</Badge></TableCell>
                         <TableCell>{job.attempts ?? 0} / {job.maxAttempts ?? 3}</TableCell>
-                        <TableCell className="max-w-xs truncate text-red-600 dark:text-red-400" title={job.lastError || ''}>
-                          {job.lastError || '—'}
+                        <TableCell className="max-w-xs truncate text-red-600 dark:text-red-400" title={localizedServerText(job.lastError || '')}>
+                          {localizedServerText(job.lastError || '') || '—'}
                         </TableCell>
                         <TableCell>{job.createdAt ? formatDateTime(job.createdAt, { locale }) : '—'}</TableCell>
                       </TableRow>

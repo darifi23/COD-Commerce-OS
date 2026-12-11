@@ -77,7 +77,7 @@ export function AnalyticsCharts({
                   <YAxis tick={{ fontSize: 12, fill: tickFill }} tickFormatter={(v) => `${v}`} />
                   <Tooltip
                     contentStyle={tooltipStyle}
-                    formatter={(value, name) => [`${Number(value).toFixed(2)} MAD`, name]}
+                    formatter={(value, name) => [formatMoney(Math.round(Number(value) * 100), 'MAD', locale), name]}
                   />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="settled" name={t('analytics.settledRevenue')} fill={CHART_COLORS[0]} />
@@ -177,7 +177,7 @@ export function AnalyticsCharts({
                     </Pie>
                     <Tooltip
                       contentStyle={tooltipStyle}
-                      formatter={(value) => `${Number(value).toFixed(2)} MAD`}
+                      formatter={(value) => formatMoney(Math.round(Number(value) * 100), 'MAD', locale)}
                     />
                     <Legend wrapperStyle={legendStyle} />
                   </PieChart>
@@ -220,7 +220,7 @@ export function AnalyticsCharts({
                       <TableCell className="font-medium">{r.name || '—'}</TableCell>
                       <TableCell className="text-end">{r.deliveredOrders ?? '—'}</TableCell>
                       <TableCell className="text-end">
-                        {r.returnRate != null ? formatPercent(r.returnRate) : '—'}
+                        {r.returnRate != null ? formatPercent(r.returnRate, 1, locale) : '—'}
                       </TableCell>
                       <TableCell className="text-end">
                         {formatMoney(r.netProfitMinor ?? 0, 'MAD', locale)}

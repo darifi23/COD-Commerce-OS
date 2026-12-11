@@ -3,6 +3,14 @@ import { buildQuery } from './products'
 import { madToMinor } from '../lib/utils'
 import { addDaysToDateString, dateStringInTimezone } from '../lib/dates'
 
+// Client-side validation errors carry a stable code so apiErrorMessage
+// can render them in the UI language (errorCodes.* dictionary).
+function codedError(code, message) {
+  const err = new Error(message)
+  err.code = code
+  return err
+}
+
 // Finance — docs/API_DOCUMENTATION.md §10 (expenses, ledger, payouts,
 // reconciliation, profit) and §11 (dashboard, analytics).
 // All money on the wire is integer centimes (`*Minor` / `amount` in
@@ -65,24 +73,24 @@ export const financeService = {
     const returnShippingMinor = toMinor(returnShippingMinorMad)
     const feeFlatMinor = toMinor(feeFlatMinorMad)
     if (packagingMinor !== undefined) {
-      if (packagingMinor === null) throw new Error('Invalid amount')
+      if (packagingMinor === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
       payload.packagingMinor = packagingMinor
     }
     if (outboundShippingMinor !== undefined) {
-      if (outboundShippingMinor === null) throw new Error('Invalid amount')
+      if (outboundShippingMinor === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
       payload.outboundShippingMinor = outboundShippingMinor
     }
     if (returnShippingMinor !== undefined) {
-      if (returnShippingMinor === null) throw new Error('Invalid amount')
+      if (returnShippingMinor === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
       payload.returnShippingMinor = returnShippingMinor
     }
     if (feeFlatMinor !== undefined) {
-      if (feeFlatMinor === null) throw new Error('Invalid amount')
+      if (feeFlatMinor === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
       payload.feeFlatMinor = feeFlatMinor
     }
     if (feePercentage !== undefined && feePercentage !== '') {
       const pct = Number(String(feePercentage).trim().replace(',', '.'))
-      if (!Number.isFinite(pct) || pct < 0) throw new Error('Invalid percentage')
+      if (!Number.isFinite(pct) || pct < 0) throw codedError('INVALID_PERCENTAGE', 'Invalid percentage')
       payload.feePercentageBps = Math.round(pct * 100)
     }
     return unwrap(await api.patch('/finance/settings', payload))
@@ -112,7 +120,7 @@ export const financeService = {
 
   createExpense: async ({ date, category, amountMad, note, campaignRef, orderId } = {}) => {
     const amount = madToMinor(amountMad)
-    if (amount === null) throw new Error('Invalid amount')
+    if (amount === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
     return unwrap(
       await api.post('/finance/expenses', {
         date,
@@ -132,7 +140,7 @@ export const financeService = {
     if (note !== undefined) payload.note = note
     if (amountMad !== undefined) {
       const amount = madToMinor(amountMad)
-      if (amount === null) throw new Error('Invalid amount')
+      if (amount === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
       payload.amount = amount
     }
     return unwrap(await api.patch(`/finance/expenses/${encodeURIComponent(id)}`, payload))
@@ -172,11 +180,11 @@ export const financeService = {
   // the caller must filter the selection accordingly.
   createPayout: async ({ carrierId, carrierName, payoutReference, payoutDate, totalAmountMad, allocations = [] } = {}) => {
     const totalAmount = madToMinor(totalAmountMad)
-    if (totalAmount === null) throw new Error('Invalid amount')
-    if (!carrierName || !String(carrierName).trim()) throw new Error('Carrier name is required')
+    if (totalAmount === null) throw codedError('INVALID_AMOUNT', 'Invalid amount')
+    if (!carrierName || !String(carrierName).trim()) throw codedError('CARRIER_NAME_REQUIRED', 'Carrier name is required')
     const mapped = allocations.map((a) => {
       const amount = madToMinor(a.amountMad ?? a.amount)
-      if (amount === null) throw new Error('Invalid allocation amount')
+      if (amount === null) throw codedError('INVALID_ALLOCATION_AMOUNT', 'Invalid allocation amount')
       return { orderId: a.orderId, amount }
     })
     return unwrap(

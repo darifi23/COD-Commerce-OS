@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../i18n/LanguageContext'
 import { Button } from '../components/ui'
@@ -7,6 +8,10 @@ import { Button } from '../components/ui'
 export function NotFound() {
   const { t } = useLanguage()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    document.title = `${t('notFound.title')} — ${t('app.name')}`
+  }, [t])
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 text-center dark:bg-ink-950">
       <p className="text-6xl font-bold text-brand-700 dark:text-brand-400">404</p>

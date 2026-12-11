@@ -14,7 +14,7 @@ const TIMEZONES = ['Africa/Casablanca', 'Europe/Paris', 'UTC']
 
 export function Register() {
   const { register: registerUser } = useAuth()
-  const { t, locale } = useLanguage()
+  const { t, locale, setLocale } = useLanguage()
   const navigate = useNavigate()
   const [serverError, setServerError] = useState('')
 
@@ -57,6 +57,14 @@ export function Register() {
       language: locale,
     },
   })
+
+  // Picking a language switches the whole UI immediately; it is sent as
+  // the account/workspace locale on submit.
+  const languageField = register('language')
+  const handleLanguageChange = (event) => {
+    languageField.onChange(event)
+    setLocale(event.target.value, { authChoice: true })
+  }
 
   const onSubmit = async (values) => {
     setServerError('')
@@ -113,7 +121,7 @@ export function Register() {
             </Select>
           </FormField>
           <FormField label={t('auth.language')} htmlFor="language">
-            <Select id="language" {...register('language')}>
+            <Select id="language" {...languageField} onChange={handleLanguageChange}>
               <option value="en">English</option>
               <option value="fr">Français</option>
               <option value="ar">العربية</option>

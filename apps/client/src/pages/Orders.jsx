@@ -54,8 +54,7 @@ import {
   formatDateTime,
   formatMoney,
   cn,
-  dateLocale as uiDateLocale,
-} from '../lib/utils';
+  dateLocale as uiDateLocale, localizedServerText } from '../lib/utils';
 import { useListParams } from '../hooks/useListParams';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { dateRangeError } from '../lib/dates';
@@ -94,7 +93,7 @@ function emptyFilters() {
 
 export function Orders() {
   const { currentWorkspaceId, role } = useWorkspace();
-  const { t, locale } = useLanguage();
+  const { t, tn, locale } = useLanguage();
   const queryClient = useQueryClient();
   // UX-03: list state (filters, page, tab) lives in the URL, so refresh
   // and back-navigation preserve it. The Customers page still links here
@@ -406,7 +405,7 @@ export function Orders() {
             {canDoBulk && selectedIds.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-brand-50/50 px-4 py-2 dark:border-ink-800 dark:bg-brand-500/5">
                 <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  {t('orders.selected', { count: selectedIds.length })}
+                  {tn('orders.selected', selectedIds.length)}
                 </span>
                 <Button size="sm" onClick={() => setBulkAction('confirm')}>
                   {t('orders.confirmSelected')}
@@ -445,7 +444,7 @@ export function Orders() {
                         </Badge>
                         <span className="font-medium">{order?.orderNumber || r.orderId}</span>
                         {!r.success && r.error ? (
-                          <span className="text-red-600 dark:text-red-400">{r.error.message || r.error}</span>
+                          <span className="text-red-600 dark:text-red-400">{apiErrorMessage(typeof r.error === 'object' ? r.error : { message: r.error }, t('errors.serverError'))}</span>
                         ) : null}
                       </li>
                     );
@@ -584,8 +583,8 @@ export function Orders() {
       >
         <p className="text-sm text-slate-600 dark:text-slate-300">
           {bulkAction === 'confirm'
-            ? t('orders.bulkConfirmText', { count: selectedIds.length })
-            : t('orders.bulkCancelText', { count: selectedIds.length })}
+            ? tn('orders.bulkConfirmText', selectedIds.length)
+            : tn('orders.bulkCancelText', selectedIds.length)}
         </p>
         <ModalFooter>
           <Button variant="secondary" onClick={() => setBulkAction(null)}>
@@ -613,7 +612,7 @@ export function Orders() {
           noValidate
         >
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t('orders.addTagText', { count: selectedIds.length })}
+            {tn('orders.addTagText', selectedIds.length)}
           </p>
           <FormField
             label={t('orders.tag')}
@@ -653,7 +652,7 @@ export function Orders() {
 // as not-a-duplicate or duplicate-cancel (API §8.2).
 function DuplicateReview({ onResolved }) {
   const { currentWorkspaceId } = useWorkspace();
-  const { t, locale } = useLanguage();
+  const { t, tn, locale } = useLanguage();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [resolveTarget, setResolveTarget] = useState(null); // { order, resolution }
@@ -963,7 +962,7 @@ function ImportModal({ onClose, onJobStarted, jobId }) {
                       job.status === 'completed' ? 'success' : job.status === 'failed' ? 'danger' : 'info'
                     }
                   >
-                    {t(`imports.${job.status}`) || job.status}
+                    {t(`imports.${job.status}`)}
                   </Badge>
                   {!jobDone ? <Spinner label={t('common.loading')} className="ms-2 inline-block" /> : null}
                 </dd>
@@ -995,7 +994,7 @@ function ImportModal({ onClose, onJobStarted, jobId }) {
                         {t('orders.rowNumber')} {e.rowNumber ?? '—'}
                       </span>
                       {e.field ? <span className="text-red-500"> · {e.field}</span> : null}
-                      <span className="block text-xs">{e.reason || e.message || ''}</span>
+                      <span className="block text-xs">{localizedServerText(e.reason || e.message || '')}</span>
                     </li>
                   ))}
                 </ul>

@@ -123,7 +123,7 @@ export function AiUsage({ range } = {}) {
                       {row.feature || '—'}
                       {row.model ? <span className="ms-2 text-xs text-slate-500">· {row.model}</span> : null}
                       {row.status && row.status !== 'completed' ? (
-                        <span className="ms-2 text-xs text-amber-600">· {row.status}</span>
+                        <span className="ms-2 text-xs text-amber-600">· {t(`enumLabels.aiUsageStatuses.${row.status}`)}</span>
                       ) : null}
                     </span>
                     <span className="whitespace-nowrap text-slate-500 dark:text-slate-400" dir="ltr">

@@ -310,7 +310,7 @@ export function Customers() {
                           ? formatMoney(deliveredRevenue, c.currency || 'MAD', locale)
                           : '—'}
                       </TableCell>
-                      <TableCell dir="ltr">{returnRate === null ? '—' : formatPercent(returnRate)}</TableCell>
+                      <TableCell dir="ltr">{returnRate === null ? '—' : formatPercent(returnRate, 1, locale)}</TableCell>
                       <TableCell>
                         <Button variant="ghost" size="sm" onClick={() => setDetailId(c.id)}>
                           <Eye className="h-4 w-4" aria-hidden="true" /> {t('customers.viewDetails')}
@@ -513,7 +513,7 @@ function CustomerDetail({ customerId, onClose, onChanged }) {
     { label: t('customers.returnedOrders'), value: metrics.returnedOrders ?? '—' },
     {
       label: t('customers.returnRate'),
-      value: typeof metrics.returnRate === 'number' ? formatPercent(metrics.returnRate) : '—',
+      value: typeof metrics.returnRate === 'number' ? formatPercent(metrics.returnRate, 1, locale) : '—',
     },
     {
       label: t('customers.deliveredRevenue'),

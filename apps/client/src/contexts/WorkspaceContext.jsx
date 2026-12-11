@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './AuthContext'
 import { setWorkspaceId as setApiWorkspaceId } from '../services/api'
 import { workspaceService } from '../services/workspaces'
 import { queryClient } from '../lib/queryClient'
+import { useLanguage } from '../i18n/LanguageContext'
+import { persistLocaleToWorkspace } from '../services/locale'
 
 // Workspace (tenant) state. The active workspace id is the ONLY tenant
 // identifier kept client-side (localStorage, 'cco.workspaceId') — it is
@@ -35,6 +37,7 @@ function storedWorkspaceId() {
 
 export function WorkspaceProvider({ children }) {
   const { user, workspaces } = useAuth()
+  const { applyAccountLocale, authLocaleChoice, clearAuthLocaleChoice } = useLanguage()
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState(storedWorkspaceId)
 
   const currentWorkspace = useMemo(
@@ -92,6 +95,38 @@ export function WorkspaceProvider({ children }) {
   })
 
   const detail = workspaceDetail?.workspace || workspaceDetail || null
+
+  // Account-locale application (LanguageContext conflict rule): once per
+  // (user, workspace) — i.e. on login/bootstrap and on every workspace
+  // switch — the workspace locale becomes the UI language, so a fresh
+  // device gets the language chosen elsewhere. Applied once per workspace
+  // so a later explicit globe/Settings switch in this session is never
+  // reverted by a detail refetch. The one exception is an explicit
+  // auth-page choice this session: it wins, is pushed back to the
+  // workspace (best-effort), and the flag is then cleared.
+  const localeAppliedForRef = useRef(null)
+  useEffect(() => {
+    if (!user || !currentWorkspaceId || !detail?.locale) return
+    const key = `${user.id}:${currentWorkspaceId}`
+    if (localeAppliedForRef.current === key) return
+    localeAppliedForRef.current = key
+    if (authLocaleChoice) {
+      if (detail.locale !== authLocaleChoice) {
+        persistLocaleToWorkspace(currentWorkspaceId, authLocaleChoice).then((ok) => {
+          if (ok) queryClient.invalidateQueries({ queryKey: ['workspace', currentWorkspaceId] })
+        })
+      }
+      clearAuthLocaleChoice()
+      return
+    }
+    applyAccountLocale(detail.locale)
+  }, [user, currentWorkspaceId, detail?.locale, authLocaleChoice, applyAccountLocale, clearAuthLocaleChoice])
+
+  // Keep the tracker honest across logout/login as a different user.
+  useEffect(() => {
+    if (!user) localeAppliedForRef.current = null
+  }, [user])
+
   const role = (currentWorkspace?.role || '').toLowerCase() || null
   // PATCH /workspaces/:id requires `workspace:manage`, which the §6.3
   // matrix grants to Owner only (Admin gets 403 from the backend), so only

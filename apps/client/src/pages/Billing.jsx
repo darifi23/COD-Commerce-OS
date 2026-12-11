@@ -143,7 +143,7 @@ export function Billing() {
             <span className="text-xl font-bold text-slate-900 dark:text-slate-100">
               {plans.find((p) => p.id === currentPlanId)?.name || currentPlanId}
             </span>
-            <Badge>{sub.status}</Badge>
+            <Badge>{t(`enumLabels.subscriptionStatuses.${sub.status}`)}</Badge>
             <Badge variant="outline">{t('billing.providerManual')}</Badge>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -300,8 +300,8 @@ export function Billing() {
               {feedbackQuery.data.data.feedback.slice(0, 5).map((item) => (
                 <div key={item.id} className="rounded-lg bg-slate-50 p-3 text-sm dark:bg-ink-800">
                   <div className="flex items-center gap-2">
-                    <Badge>{item.category}</Badge>
-                    <Badge variant="outline">{item.status}</Badge>
+                    <Badge>{t(`billing.feedbackCategories.${item.category}`)}</Badge>
+                    <Badge variant="outline">{t(`enumLabels.feedbackStatuses.${item.status}`)}</Badge>
                     {item.rating ? <span className="text-slate-500">{item.rating} / 5</span> : null}
                   </div>
                   <p className="mt-1 text-slate-700 dark:text-slate-200">{item.message}</p>

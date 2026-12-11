@@ -52,6 +52,23 @@ function notifyUnauthorized(path) {
   }
 }
 
+// Current UI locale for the Accept-Language header, so a future
+// server-side localisation (errors, emails) can honour the user's
+// language. Read from the same localStorage cache LanguageContext writes.
+function currentLocale() {
+  try {
+    const stored = localStorage.getItem('cco.locale')
+    return ['en', 'fr', 'ar'].includes(stored) ? stored : null
+  } catch {
+    return null
+  }
+}
+
+function languageHeaders() {
+  const locale = currentLocale()
+  return locale ? { 'Accept-Language': locale } : {}
+}
+
 let currentWorkspaceId = null
 try {
   currentWorkspaceId = localStorage.getItem('cco.workspaceId')
@@ -108,8 +125,16 @@ let refreshPromise = null
 async function doRefresh() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const res = await fetch(`${BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' })
-      if (!res.ok) throw new ApiError('Session refresh failed', res.status, await res.text().then(parseBody))
+      const res = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: languageHeaders(),
+      })
+      if (!res.ok) {
+        const err = new ApiError('Session refresh failed', res.status, await res.text().then(parseBody))
+        err.code = err.code || 'SESSION_REFRESH_FAILED'
+        throw err
+      }
       return true
     })().finally(() => {
       refreshPromise = null
@@ -130,6 +155,7 @@ async function request(path, { method = 'GET', body, headers = {}, signal, works
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(wsId ? { 'x-workspace-id': wsId } : {}),
       ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+      ...languageHeaders(),
       ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -177,7 +203,7 @@ export const api = {
       fetch(`${BASE_URL}${path}`, {
         method: 'POST',
         credentials: 'include',
-        headers: wsId ? { 'x-workspace-id': wsId } : {},
+        headers: { ...(wsId ? { 'x-workspace-id': wsId } : {}), ...languageHeaders() },
         body: formData,
         signal,
       })
@@ -212,7 +238,7 @@ export const api = {
       fetch(`${BASE_URL}${path}`, {
         method: 'GET',
         credentials: 'include',
-        headers: wsId ? { 'x-workspace-id': wsId } : {},
+        headers: { ...(wsId ? { 'x-workspace-id': wsId } : {}), ...languageHeaders() },
         signal,
       })
     let res = await doFetch()
@@ -243,7 +269,9 @@ export const api = {
 export function unwrap(envelope) {
   if (envelope && typeof envelope === 'object' && 'success' in envelope) {
     if (envelope.success === false) {
-      throw new ApiError(envelope.error?.message || 'Request failed', 400, envelope)
+      const err = new ApiError(envelope.error?.message || 'Request failed', 400, envelope)
+      err.code = err.code || 'REQUEST_FAILED'
+      throw err
     }
     return envelope.data ?? null
   }

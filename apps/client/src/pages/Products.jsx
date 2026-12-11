@@ -1221,10 +1221,10 @@ function StockModal({ product, variant, onClose }) {
                         enum (restock / manual_adjustment / damage /
                         correction). */}
                     <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {m.note || m.reason || '—'}
+                      {m.note || (m.reason ? t(`enumLabels.stockMovementReasons.${m.reason}`) : '—')}
                     </span>
                     {m.note && m.reason ? (
-                      <span className="block text-xs text-slate-500">{m.reason}</span>
+                      <span className="block text-xs text-slate-500">{t(`enumLabels.stockMovementReasons.${m.reason}`)}</span>
                     ) : null}
                     <span className="block text-xs text-slate-500 dark:text-slate-400">
                       {m.createdAt ? formatDate(m.createdAt, { locale: dateLocale(locale) }) : ''}
@@ -1288,7 +1288,7 @@ function PerformanceModal({ product, onClose }) {
     },
     {
       label: t('products.returnRate'),
-      value: typeof perf.returnRate === 'number' ? formatPercent(perf.returnRate) : '—',
+      value: typeof perf.returnRate === 'number' ? formatPercent(perf.returnRate, 1, locale) : '—',
     },
     {
       label: t('products.grossProfit'),

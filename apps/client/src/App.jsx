@@ -33,8 +33,9 @@ const Settings = lazy(() => import('./pages/Settings'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
+  const { t } = useLanguage()
   return (
-    <div className="animate-rise space-y-4 p-6" aria-label="Loading page">
+    <div className="animate-rise space-y-4 p-6" aria-label={t('a11y.loadingPage')}>
       <Skeleton className="h-8 w-56" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-2/3" />
